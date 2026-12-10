@@ -1,0 +1,19 @@
+@charset "UTF-8";
+
+/* APG Multisite Suite: shared by every stylesheet of the admin (style.css and contenido.css),
+   which load it as a dependency.
+
+   Icon fonts made with IcoMoon and the prefix "apg-" (an Avada custom icon set, for example) give
+   every class that starts with apg- their icon font with !important, and text turns into missing
+   glyphs. The classes of the plugin keep the font of the page around them; not the Dashicons,
+   which carry a class of the plugin for their colour and need their own font. */
+:root [class^="apg-multisite"]:not(.dashicons):not(.dashicons-before),
+:root [class*=" apg-multisite"]:not(.dashicons):not(.dashicons-before) {
+    font-family: inherit !important;
+}
+
+:root .dashicons[class*=" apg-multisite"],
+:root .dashicons[class*=" apg-multisite"]::before,
+:root .dashicons-before[class*=" apg-multisite"]::before {
+    font-family: dashicons !important;
+}

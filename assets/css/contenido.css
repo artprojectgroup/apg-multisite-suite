@@ -1,0 +1,166 @@
+@charset "UTF-8";
+
+/* APG Multisite Suite: Translations box, languages column and term translations. */
+
+/* The defence against icon fonts is in comun.css, a dependency of this sheet. */
+.apg-multisite-flag {
+    width: 20px;
+    height: 15px;
+    vertical-align: middle;
+    border: 1px solid #dcdcde;
+    object-fit: cover;
+}
+
+.apg-multisite-lang-code {
+    display: inline-block;
+    min-width: 20px;
+    font-size: 10px;
+    font-weight: 600;
+    text-align: center;
+    border: 1px solid #dcdcde;
+}
+
+/* The Translations box is laid out like the Publish box: sections edge to edge with the same
+   padding, and the copy to another site in its grey footer. */
+#apg-multisite-translations .inside {
+    margin: 0;
+    padding: 0;
+}
+
+.apg-multisite-box > p {
+    margin: 0;
+    padding: 10px 12px;
+}
+
+.apg-multisite-box > .notice {
+    margin: 10px 12px 0;
+}
+
+.apg-multisite-box .apg-multisite-current {
+    font-weight: 600;
+}
+
+.apg-multisite-translation-list {
+    margin: 0;
+}
+
+.apg-multisite-translation-list li {
+    margin: 0;
+    padding: 10px 12px;
+    border-top: 1px solid #f0f0f1;
+    line-height: 1.8;
+}
+
+.apg-multisite-box .apg-multisite-translation-list li .button {
+    margin-top: 6px;
+}
+
+.apg-multisite-link {
+    display: flex;
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.apg-multisite-missing,
+.apg-multisite-status {
+    color: #646970;
+}
+
+.apg-multisite-unlink {
+    color: #b32d2e;
+}
+
+.apg-multisite-copy-box {
+    padding: 10px 12px;
+    border-top: 1px solid #dcdcde;
+    background: #f6f7f7;
+}
+
+.apg-multisite-copy-box p {
+    margin: 0 0 8px;
+}
+
+.apg-multisite-copy-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.apg-multisite-copy-row select,
+.apg-multisite-copy-row .select2-container {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.apg-multisite-copy-row .button {
+    flex: 0 0 auto;
+}
+
+/* Languages column. */
+.column-apg_multisite {
+    width: auto;
+}
+
+.apg-multisite-column-flags .apg-multisite-flag,
+.apg-multisite-column-flags .apg-multisite-lang-code {
+    box-sizing: border-box;
+    width: 22px;
+    margin-right: 6px;
+}
+
+.apg-multisite-column a,
+.apg-multisite-column > .dashicons {
+    display: inline-block;
+    width: 22px;
+    margin-right: 6px;
+    text-decoration: none;
+}
+
+.apg-multisite-column .dashicons-minus {
+    color: #8c8f94; /* 3.3:1 on white: a status, not a disabled control. */
+}
+
+/* Translations that need an update after their original changed. */
+.apg-multisite-needs-update {
+    color: #996800;
+}
+
+.apg-multisite-column .apg-multisite-outdated-icon {
+    color: #996800;
+}
+
+.apg-multisite-outdated {
+    margin: 0 0 8px;
+    padding-bottom: 8px;
+}
+
+/* Tools → Translations. */
+.apg-multisite-status-summary {
+    max-width: 960px;
+    margin: 1em 0 1.5em;
+}
+
+.apg-multisite-status-summary .num,
+.tools_page_apg-multisite-translations .column-modified {
+    text-align: right;
+}
+
+.tools_page_apg-multisite-translations .manage-column[class*="column-language_"],
+.tools_page_apg-multisite-translations td[class*="column-language_"] {
+    width: 3em;
+    text-align: center;
+}
+
+.tools_page_apg-multisite-translations th[class*="column-language_"]:has(.apg-multisite-column-site) {
+    width: auto;
+}
+
+.apg-multisite-column-site {
+    display: block;
+    font-size: 12px;
+}
+
+.tools_page_apg-multisite-translations .column-type {
+    width: 10em;
+}

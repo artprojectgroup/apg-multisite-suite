@@ -1,0 +1,735 @@
+@charset "UTF-8";
+
+/* The fonts of the info box (assets/fonts/stylesheet.css) and the defence against icon fonts
+   (assets/css/comun.css) load as dependencies of this sheet: see apg_multisite_encola_estilo(). */
+
+/*General*/
+.cabecera {
+    clear: none;
+    width: 79%;
+    max-width: 586px;
+}
+
+.imagen {
+    border-left: 4px solid #d9001d;
+    max-width: 100%;
+    display: block;
+}
+
+.imagen:hover,
+div.informacion a:hover {
+    opacity: 0.8;
+}
+
+div.informacion .genericon,
+div.informacion .artprojectgroup {
+    width: 15px;
+    height: 15px;
+    font-size: 15px;
+}
+
+div.informacion {
+    background-color: #101254;
+    float: right;
+    padding: 10px;
+    width: 15%;
+    max-width: 220px;
+    text-align: center;
+    border-left: 4px solid #d9001d;
+    color: #fff;
+    position: sticky;
+    top: 50px;
+}
+
+div.informacion div.fila {
+    padding: 10px 10px 0px;
+    margin: 10px auto 0px;
+    max-width: 190px;
+}
+
+div.informacion div.fila,
+div.informacion div.columna:nth-child(2n) {
+    border-top: 1px solid #fff;
+}
+
+div.informacion div.fila:first-child {
+    border: none;
+    margin-top: 0px;
+}
+
+div.informacion div.fila.final {
+    padding: 10px;
+    margin: 0px auto 10px;
+}
+
+div.informacion a {
+    text-decoration: none;
+    color: #fff;
+}
+
+.genericon-x-alt::before {
+    content: "𝕏";
+    display: block;
+    line-height: 11px;
+}
+
+table.apg-multisite-table textarea,
+table.apg-multisite-table input[type=text],
+table.apg-multisite-table input[type=password],
+table.apg-multisite-table input[type=number] {
+    min-width: auto;
+    max-width: 100%;
+}
+
+/* Reserve the info box column (float:right + sticky) on desktop. */
+@media screen and (min-width: 807px) {
+    #formulario {
+        margin-right: 260px;
+    }
+}
+
+@media screen and (max-width: 806px) {
+    .wrap.apg-multisite {
+        display: flex;
+        flex-direction: column;
+    }
+
+    #formulario {
+        order: 2;
+    }
+
+    .cabecera {
+        width: 100%;
+    }
+
+    div.informacion {
+        order: 3;
+        display: table;
+        float: none;
+        margin: 0px 0px 10px 0px;
+        width: min(calc(100vw - 20px), 586px);
+        max-width: 586px;
+        box-sizing: border-box;
+    }
+
+    div.informacion div.fila {
+        display: table-row;
+        width: 100%;
+    }
+
+    div.informacion div.columna {
+        display: table-cell;
+        width: 50%;
+        padding: 10px;
+    }
+
+    div.informacion div.fila,
+    div.informacion div.columna {
+        border-top: 1px solid #fff;
+    }
+
+    div.informacion div.fila:first-child,
+    div.informacion div.fila:first-child div.columna {
+        border: none;
+        margin-top: 0px;
+    }
+}
+
+/* Tabs of the settings page: one line, scrolled sideways when they do not fit. */
+.nav-tab-wrapper.apg-multisite-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 0;
+    box-shadow: inset 0 -1px 0 #c3c4c7;
+    scrollbar-width: thin;
+}
+
+.apg-multisite-tabs .nav-tab {
+    flex: 0 0 auto;
+    float: none;
+    white-space: nowrap;
+}
+
+/* Site relationships: one row per site, the other sites as toggles. */
+.apg-multisite-relationships {
+    max-width: 960px;
+    margin: 1em 0;
+}
+
+.apg-multisite-relationships th.apg-multisite-relationships__site {
+    width: 28%;
+    vertical-align: top;
+}
+
+.apg-multisite-relationships__url {
+    display: block;
+    margin-top: 2px;
+    color: #646970;
+    font-size: 12px;
+    font-weight: 400;
+    word-break: break-all;
+}
+
+.apg-multisite-relationships td {
+    vertical-align: top;
+}
+
+.apg-multisite-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 6px 6px 0;
+    padding: 4px 12px 4px 8px;
+    border: 1px solid #c3c4c7;
+    border-radius: 999px;
+    background: #fff;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.apg-multisite-pill:hover {
+    border-color: var(--apg-multisite-accent, #2271b1);
+}
+
+.apg-multisite-pill input[type="checkbox"] {
+    margin: 0;
+}
+
+.apg-multisite-pill:has(input:checked) {
+    border-color: var(--apg-multisite-accent, #2271b1);
+    background: var(--apg-multisite-accent, #2271b1);
+    color: #fff;
+}
+
+.apg-multisite-pill:has(input:focus-visible) {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--apg-multisite-accent, #2271b1);
+}
+
+/* A field and its buttons, on one row and centred, under the label. */
+.apg-multisite-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+}
+
+.apg-multisite-inline .select2-container {
+    flex: 1 1 18em;
+}
+
+/* The button that deletes or undoes (apg-multisite-delete, also given by
+   APG_Multisite_Settings::render_process_button() with 'delete' => true), and Terminate in the
+   progress dialog, which stops a job: a native secondary button in the red of WordPress. */
+.wp-core-ui .button.apg-multisite-delete,
+.apg-multisite-modal .button#apg-multisite-end {
+    color: #b32d2e;
+    border-color: #b32d2e;
+}
+
+.wp-core-ui .button.apg-multisite-delete:hover,
+.wp-core-ui .button.apg-multisite-delete:focus,
+.apg-multisite-modal .button#apg-multisite-end:hover,
+.apg-multisite-modal .button#apg-multisite-end:focus {
+    color: #8a2424;
+    border-color: #8a2424;
+    background: #fcf0f1;
+}
+
+/* Something to copy: a read-only field or a block of code, with its Copy button
+   (assets/js/proceso.js). */
+.apg-multisite-copy-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.apg-multisite-copy-field input[type="text"] {
+    flex: 1 1 18em;
+    width: auto;
+}
+
+pre.apg-multisite-code {
+    max-width: var(--apg-multisite-field-width, 640px);
+    margin: 0 0 8px;
+    padding: 12px 16px;
+    overflow-x: auto;
+    border: 1px solid #dcdcde;
+    background: #f6f7f7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+pre.apg-multisite-code code {
+    padding: 0;
+    background: none;
+}
+
+.apg-multisite-modal .apg-multisite-copy-field {
+    margin: 16px 0 0;
+}
+
+/* Lists of replacements: two fields per row, as wide as the form. */
+.apg-multisite-pairs__rows {
+    width: 100%;
+    max-width: var(--apg-multisite-field-width, 640px);
+    border-collapse: collapse;
+}
+
+.apg-multisite-pairs__rows th {
+    padding: 0 4px 4px 0;
+    text-align: left;
+    font-weight: 400;
+}
+
+.apg-multisite-pairs__rows td {
+    padding: 0 4px 6px 0;
+    vertical-align: middle;
+}
+
+.apg-multisite-pairs__rows input[type="text"] {
+    width: 100%;
+}
+
+.apg-multisite-pairs__rows th:last-child,
+.apg-multisite-pairs__rows td:last-child {
+    width: 30px;
+    padding-right: 0;
+    text-align: center;
+}
+
+/* Remove a row: a square button as tall as the fields, with the cross of WordPress. */
+.apg-multisite .button.apg-multisite-pair__remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    padding: 0;
+    line-height: 1;
+    color: #b32d2e;
+}
+
+.apg-multisite .button.apg-multisite-pair__remove .dashicons {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    font-size: 20px;
+    line-height: 20px;
+}
+
+/* Batch process dialog: the look of the progress dialogs of WPOptimizing, so every APG plugin
+   shows a long process the same way. A white card over the dimmed, blurred page; a thin bar in
+   the colour of the admin colour scheme of the user (see apg_multisite_color_del_esquema()). */
+.apg-multisite-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    background: rgba(255, 255, 255, 0.75);
+}
+
+#wpwrap.apg-multisite-blur {
+    filter: blur(2px);
+}
+
+.apg-multisite-modal {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(520px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 24px 28px;
+    border: 1px solid #c3c4c7;
+    border-radius: 4px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    text-align: left;
+}
+
+.apg-multisite-modal:focus {
+    outline: none;
+}
+
+.apg-multisite-modal h2 {
+    margin: 0 0 16px;
+    font-size: 15px;
+    color: #1d2327;
+}
+
+.apg-multisite-progress-track {
+    height: 10px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: #f0f0f1;
+}
+
+.apg-multisite-progress-indicator {
+    position: relative;
+    width: 0;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--apg-multisite-accent, #2271b1);
+    transition: width 0.6s ease;
+}
+
+/* A shimmer keeps the bar alive while a long step holds the same percentage. */
+.apg-multisite-progress-indicator::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+    transform: translateX(-100%);
+    animation: apg-multisite-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes apg-multisite-shimmer {
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+/* Still once the process has ended, and for those who ask for less motion. */
+.apg-multisite-done .apg-multisite-progress-indicator::after {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .apg-multisite-progress-indicator::after {
+        animation: none;
+    }
+}
+
+.apg-multisite-modal .apg-multisite-percent-label {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--apg-multisite-accent, #2271b1);
+}
+
+.apg-multisite-modal .apg-multisite-step {
+    min-height: 1.5em;
+    margin: 0 0 4px;
+    font-size: 13px;
+    color: #50575e;
+}
+
+.apg-multisite-modal .apg-multisite-counts {
+    margin: 0;
+    font-size: 12px;
+    color: #646970;
+}
+
+.apg-multisite-modal .notice {
+    margin: 16px 0 0;
+}
+
+/* The ways out (pause, resume, terminate, cancel, close): native buttons, side by side. */
+.apg-multisite-actions,
+.apg-multisite-plan-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin: 14px 0 0;
+}
+
+/* Section navigation and module list. */
+.apg-multisite-sections {
+    margin: 12px 0 0;
+}
+
+/* The section links, like the tabs: one line, scrolled sideways when they do not fit. */
+.subsubsub.apg-multisite-sections {
+    float: none;
+    display: flex;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    scrollbar-width: thin;
+}
+
+.apg-multisite-sections li {
+    flex: 0 0 auto;
+}
+
+/* Third level: the tools of a section, under its link. */
+.subsubsub.apg-multisite-subsections {
+    margin-top: 4px;
+    padding-left: 12px;
+    border-left: 4px solid var(--apg-multisite-accent, #2271b1);
+    font-size: 12px;
+}
+
+.apg-multisite-unavailable {
+    color: #b32d2e;
+}
+
+/* Languages table. */
+.apg-multisite-languages td,
+.apg-multisite-languages th {
+    vertical-align: middle;
+}
+
+/* Wide tables scroll inside their box instead of pushing the page sideways. */
+.apg-multisite-table-scroll {
+    clear: both;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+/* Long table names wrap anywhere. */
+.apg-multisite-break {
+    overflow-wrap: anywhere;
+}
+
+.apg-multisite-languages td:nth-child(2) {
+    min-width: 12em;
+}
+
+.apg-multisite-languages td:nth-child(5) {
+    min-width: 8.5em;
+}
+
+.apg-multisite-languages input.regular-text {
+    width: 100%;
+    min-width: 7em;
+}
+
+/* Searchable selectors (SelectWoo). */
+.apg-multisite .select2-container {
+    max-width: 30em;
+}
+
+.apg-multisite-flag-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.apg-multisite-flag-field .select2-container {
+    flex: 1;
+    min-width: 6em;
+}
+
+.apg-multisite-flag-preview {
+    flex: none;
+    width: 24px;
+    height: 18px;
+    object-fit: cover;
+    border: 1px solid #dcdcde;
+}
+
+.apg-multisite-flag-preview[src=""] {
+    display: none;
+}
+
+.apg-multisite-flag-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.apg-multisite-flag-option img {
+    width: 24px;
+    height: 18px;
+    object-fit: cover;
+    border: 1px solid #dcdcde;
+}
+
+.apg-multisite-languages th[scope="row"] {
+    min-width: 9em;
+}
+
+/*
+ * The SelectWoo selectors with the height and the border of the native fields of WordPress
+ * (30px): single, and multiple while they hold one line of choices.
+ */
+.apg-multisite .select2-container .select2-selection--single {
+    height: 30px;
+    border-color: #8c8f94;
+    border-radius: 4px;
+}
+
+.apg-multisite .select2-container .select2-selection--single .select2-selection__rendered {
+    line-height: 28px;
+    padding-left: 8px;
+}
+
+.apg-multisite .select2-container .select2-selection--single .select2-selection__arrow {
+    height: 28px;
+}
+
+.apg-multisite .select2-container .select2-selection--multiple {
+    min-height: 30px;
+    border-color: #8c8f94;
+    border-radius: 4px;
+}
+
+.apg-multisite .select2-container .select2-selection--multiple .select2-search__field {
+    min-height: 0;
+    height: 24px;
+    margin-top: 2px;
+}
+
+/* The search box of a multiple selector takes the whole line, so its text is never cut and it
+   is clear that it can be typed in. */
+.apg-multisite .select2-container .select2-selection--multiple .select2-search--inline,
+.apg-multisite .select2-container .select2-selection--multiple .select2-search__field {
+    width: 100% !important;
+}
+
+.apg-multisite .select2-container--focus .select2-selection,
+.apg-multisite .select2-container--open .select2-selection {
+    border-color: #2271b1;
+    box-shadow: 0 0 0 1px #2271b1;
+}
+
+/* Small screens: the selectors use the whole width. */
+@media screen and (max-width: 782px) {
+    .apg-multisite .select2-container {
+        max-width: 100%;
+    }
+
+    .apg-multisite-relationships th.apg-multisite-relationships__site {
+        width: auto;
+    }
+}
+
+/*
+ * One width for every field of the settings and the tools: text inputs, text areas, native
+ * selects and SelectWoo selectors. The languages table keeps its own column widths.
+ */
+.apg-multisite {
+    --apg-multisite-field-width: 32rem;
+}
+
+.apg-multisite #formulario input[type="text"],
+.apg-multisite #formulario input[type="url"],
+.apg-multisite #formulario input[type="number"]:not(.small-text),
+.apg-multisite #formulario input[type="password"],
+.apg-multisite #formulario textarea,
+.apg-multisite #formulario select,
+.apg-multisite #formulario .select2-container {
+    width: 100% !important;
+    max-width: var(--apg-multisite-field-width);
+}
+
+/* The navigation of the lists (filters, bulk actions, pages) and their search box keep the
+   width WordPress gives them: at full width they stack one under the other. */
+.apg-multisite #formulario .tablenav select,
+.apg-multisite #formulario .tablenav input[type="text"],
+.apg-multisite #formulario .tablenav input[type="number"],
+.apg-multisite #formulario .search-box input[type="search"],
+.apg-multisite #formulario .search-box input[type="text"] {
+    width: auto !important;
+    max-width: 16em;
+}
+
+.apg-multisite #formulario .tablenav .select2-container {
+    width: 16em !important;
+    max-width: 100%;
+    float: left;
+    margin-right: 6px;
+}
+
+/* The info box floats in its own column (see #formulario above): the tables of settings and the
+   break after the section links (no longer floated) do not have to clear it, or they drop under
+   it and leave a gap under the tabs. */
+.apg-multisite #formulario .form-table,
+.wrap.apg-multisite ul.subsubsub + br.clear {
+    clear: none;
+}
+
+.apg-multisite #formulario input[type="date"] {
+    width: calc((var(--apg-multisite-field-width) - 8px) / 2);
+    max-width: calc(50% - 4px);
+}
+
+.apg-multisite #formulario .apg-multisite-languages input,
+.apg-multisite #formulario .apg-multisite-languages select,
+.apg-multisite #formulario .apg-multisite-languages .select2-container {
+    max-width: none;
+}
+
+.apg-multisite #formulario .apg-multisite-languages input.small-text {
+    width: 6.5em !important;
+}
+
+/* The explanation of a SelectWoo selector, on its own line under it. */
+.apg-multisite #formulario .select2-container + br + .description,
+.apg-multisite #formulario .select2-container + .description {
+    display: block;
+    margin-top: 4px;
+}
+
+.apg-multisite-pill span {
+    overflow-wrap: anywhere;
+}
+
+/* Preview of the language switcher: a plain strip, like the header of a page. */
+.apg-multisite-switcher-preview {
+    max-width: var(--apg-multisite-field-width);
+    padding: 12px 16px;
+    background: #fff;
+    border: 1px solid #c3c4c7;
+    border-radius: 4px;
+}
+
+/* In the preview the submenu sits inside the box instead of floating over the text below. */
+.apg-multisite-switcher-preview .apg-multisite-switcher--dropdown .apg-multisite-switcher__list {
+    position: static;
+    box-shadow: none;
+}
+
+/* One part of the preview for each place: menus, shortcode, footer. */
+.apg-multisite-switcher-preview__part + .apg-multisite-switcher-preview__part {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #f0f0f1;
+}
+
+.apg-multisite-switcher-preview__title {
+    margin: 0 0 6px;
+    color: #646970;
+    font-size: 12px;
+}
+
+/* Plan of a clone, inside the progress dialog. */
+.apg-multisite-plan {
+    margin-left: 1.5em;
+    list-style: disc;
+}
+
+/* First steps and network check: the colours of Site Health. */
+.apg-multisite-steps {
+    max-width: none;
+}
+
+.apg-multisite-steps li .dashicons,
+.apg-multisite-checks .dashicons {
+    vertical-align: text-bottom;
+}
+
+.apg-multisite-good {
+    color: #00a32a;
+}
+
+.apg-multisite-warn {
+    color: #dba617;
+}
+
+.apg-multisite-bad {
+    color: #d63638;
+}
