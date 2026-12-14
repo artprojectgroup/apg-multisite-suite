@@ -1560,12 +1560,20 @@ msgid "Scheduled tasks"
 msgstr "Tareas programadas"
 
 #: includes/clases/class-apg-multisite-health.php:128
-msgid ""
-"WP-Cron is off: make sure the server runs wp-cron.php every few minutes, or "
-"the clones only advance while their window is open."
+msgid "WP-Cron is off and the server runs wp-cron.php: no task is late."
 msgstr ""
-"WP-Cron está desactivado: asegúrate de que el servidor ejecuta wp-cron.php "
-"cada pocos minutos, o los clonados sólo avanzarán con su ventana abierta."
+"WP-Cron está desactivado y el servidor ejecuta wp-cron.php: no hay ninguna "
+"tarea atrasada."
+
+#: includes/clases/class-apg-multisite-health.php
+msgid ""
+"WP-Cron is off and there are tasks more than 15 minutes late: make sure the "
+"server runs wp-cron.php every few minutes, or the clones only advance while "
+"their window is open."
+msgstr ""
+"WP-Cron está desactivado y hay tareas con más de 15 minutos de retraso: "
+"asegúrate de que el servidor ejecuta wp-cron.php cada pocos minutos, o los "
+"clonados sólo avanzarán con su ventana abierta."
 
 #: includes/clases/class-apg-multisite-health.php:128
 msgid ""

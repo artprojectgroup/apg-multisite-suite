@@ -114,11 +114,23 @@ final class APG_Multisite_Health {
 		);
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
+		/*
+		 * With WP-Cron off the tasks depend on a cron of the server that the plugin cannot see,
+		 * so it is judged by its effect: tasks of the main site more than 15 minutes late mean
+		 * nobody runs wp-cron.php. A server that runs it every few minutes never gets there.
+		 */
 		$cron_off = defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON;
+		$late     = 0;
+		if ( $cron_off && function_exists( '_get_cron_array' ) ) {
+			foreach ( array_keys( (array) _get_cron_array() ) as $timestamp ) {
+				$late += ( (int) $timestamp < time() - 15 * MINUTE_IN_SECONDS ) ? 1 : 0;
+			}
+		}
 		$add(
 			__( 'Scheduled tasks', 'apg-multisite-suite' ),
-			true,
-			$cron_off ? __( 'WP-Cron is off: make sure the server runs wp-cron.php every few minutes, or the clones only advance while their window is open.', 'apg-multisite-suite' ) : __( 'WP-Cron runs with the visits. A real cron of the server makes the background jobs faster on sites with few visits.', 'apg-multisite-suite' )
+			0 === $late,
+			$cron_off ? __( 'WP-Cron is off and the server runs wp-cron.php: no task is late.', 'apg-multisite-suite' ) : __( 'WP-Cron runs with the visits. A real cron of the server makes the background jobs faster on sites with few visits.', 'apg-multisite-suite' ),
+			__( 'WP-Cron is off and there are tasks more than 15 minutes late: make sure the server runs wp-cron.php every few minutes, or the clones only advance while their window is open.', 'apg-multisite-suite' )
 		);
 
 		if ( defined( 'MULTISITE_SHARED_MEDIA_VERSION' ) ) {

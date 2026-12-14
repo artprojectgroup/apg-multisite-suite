@@ -3,7 +3,7 @@ Contributors: artprojectgroup
 Tags: multisite, multilingual, translation, media, network
 Requires at least: 6.6
 Tested up to: 7.2
-Stable tag: 2.1.1
+Stable tag: 2.1.2
 Requires PHP: 7.4
 License: GNU General Public License v3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -56,5 +56,8 @@ In [our documentation](https://artprojectgroup.es/documentacion/apg-multisite-su
 Nothing is deleted. Give each site its own copy of the shared files first, from the Media tab, so every site keeps its uploads without the plugin.
 
 == Changelog ==
+= 2.1.2 =
+* Fixed: the Scheduled tasks check was always green; with WP-Cron off it now warns only when tasks are more than 15 minutes late.
+
 = 2.1.1 =
-* First version in the WordPress.org directory.
+* First public version.

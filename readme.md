@@ -1,6 +1,6 @@
 # APG Multisite Suite
 
-**Versión:** 2.1.1 · **Requiere:** WordPress 6.6, PHP 7.4 · **Licencia:** GPL v3 o posterior
+**Versión:** 2.1.2 · **Requiere:** WordPress 6.6, PHP 7.4 · **Licencia:** GPL v3 o posterior
 
 Enlaza los sitios de tu red WordPress Multisite: medios compartidos, usuarios sincronizados, un idioma por sitio con su selector de idioma, clonado y entorno de pruebas.
 
@@ -57,6 +57,10 @@ En [nuestra documentación](https://artprojectgroup.es/documentacion/apg-multisi
 
 ## Registro de cambios
 
+### 2.1.2
+
+- Corregido: la comprobación de Tareas programadas salía siempre en verde; con WP-Cron desactivado avisa sólo si hay tareas con más de 15 minutos de retraso.
+
 ### 2.1.1
 
-- Primera versión en el directorio de WordPress.org.
+- Primera versión pública.
