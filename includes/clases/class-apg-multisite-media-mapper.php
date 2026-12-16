@@ -100,6 +100,73 @@ final class APG_Multisite_Media_Mapper {
 	}
 
 	/**
+	 * Points the background images of a block content, or of the JSON of the global styles, to
+	 * their equivalents on the target site: "backgroundImage":{"url":…,"id":N} in the style of any
+	 * block and in theme.json data. The ID gets its equivalent and the address follows it; an
+	 * image without an equivalent is left as it was.
+	 *
+	 * @param string $content     Block markup or JSON.
+	 * @param int    $source_blog Source site.
+	 * @param int    $target_blog Target site.
+	 * @param bool   $create      Whether to create the equivalents that do not exist yet.
+	 * @return string
+	 */
+	public static function map_background_images( $content, $source_blog, $target_blog, $create = true ) {
+		$content = (string) $content;
+		if ( false === strpos( $content, '"backgroundImage"' ) || (int) $source_blog === (int) $target_blog ) {
+			return $content;
+		}
+
+		return (string) preg_replace_callback(
+			'/"backgroundImage":\{([^{}]*)\}/',
+			function ( $found ) use ( $source_blog, $target_blog, $create ) {
+				if ( ! preg_match( '/"id":(\d+)/', $found[1], $id ) ) {
+					return $found[0];
+				}
+				$mapped = self::get_equivalent( (int) $source_blog, (int) $id[1], (int) $target_blog, $create );
+				if ( ! $mapped || (int) $mapped === (int) $id[1] ) {
+					return $found[0];
+				}
+				$inner = preg_replace( '/"id":\d+/', '"id":' . (int) $mapped, $found[1], 1 );
+
+				switch_to_blog( (int) $target_blog );
+				$url = (string) wp_get_attachment_url( (int) $mapped );
+				restore_current_blog();
+				if ( '' !== $url ) {
+					$inner = preg_replace_callback(
+						'/"url":"((?:[^"\\\\]|\\\\.)*)"/',
+						function ( $old ) use ( $url ) {
+							// JSON written with its slashes escaped keeps them so.
+							$new = false !== strpos( $old[1], '\\/' ) ? str_replace( '/', '\\/', $url ) : $url;
+							return '"url":"' . $new . '"';
+						},
+						$inner,
+						1
+					);
+				}
+
+				return '"backgroundImage":{' . $inner . '}';
+			},
+			$content
+		);
+	}
+
+	/**
+	 * IDs of the background images of a block content or of theme.json data.
+	 *
+	 * @param string $content Block markup or JSON.
+	 * @return int[]
+	 */
+	public static function background_image_ids( $content ) {
+		$ids = array();
+		if ( preg_match_all( '/"backgroundImage":\{[^{}]*?"id":(\d+)/', (string) $content, $found ) ) {
+			$ids = array_map( 'intval', $found[1] );
+		}
+
+		return array_values( array_unique( array_filter( $ids ) ) );
+	}
+
+	/**
 	 * Whether an attachment exists on a site.
 	 *
 	 * @param int $blog_id       Site ID.

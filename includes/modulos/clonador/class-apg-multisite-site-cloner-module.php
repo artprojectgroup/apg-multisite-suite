@@ -174,6 +174,14 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 	const SETTINGS_TABLES = array( 'wc_tax_rate_classes', 'woocommerce_tax_rates', 'woocommerce_tax_rate_locations', 'woocommerce_shipping_zones', 'woocommerce_shipping_zone_locations', 'woocommerce_shipping_zone_methods', 'woocommerce_attribute_taxonomies', 'wc_webhooks', 'wc_admin_notes', 'wc_admin_note_actions', 'wc_category_lookup', 'wc_product_download_directories', 'actionscheduler_groups' );
 
 	/**
+	 * Post types of the design of the site: global styles, templates, template parts, navigation
+	 * menus and installed fonts of block themes, and the Additional CSS of the theme. The theme
+	 * and its settings are copied with the options, so these go with them whatever content is
+	 * chosen: without them a block theme loses its design.
+	 */
+	const DESIGN_TYPES = array( 'wp_global_styles', 'wp_template', 'wp_template_part', 'wp_navigation', 'wp_font_family', 'wp_font_face', 'custom_css' );
+
+	/**
 	 * Tables of WordPress itself, as named without the prefix of the site.
 	 */
 	const CORE_TABLES = array( 'options', 'posts', 'postmeta', 'comments', 'commentmeta', 'terms', 'term_taxonomy', 'termmeta', 'term_relationships', 'links' );
@@ -2272,6 +2280,13 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 		if ( 'types' === $content && empty( $types ) ) {
 			$content = 'none';
 		}
+		// The design goes with the chosen types, with the media and synced patterns it uses
+		// (kept with their IDs, as the rest of the copy). Without content it is added in its own step.
+		$design_ids = array();
+		if ( 'types' === $content ) {
+			$types      = array_merge( $types, self::DESIGN_TYPES );
+			$design_ids = $this->design_references( $source );
+		}
 
 		$from = isset( $form['from'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $form['from'] ) ? $form['from'] . ' 00:00:00' : '';
 		$to   = isset( $form['to'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $form['to'] ) ? $form['to'] . ' 23:59:59' : '';
@@ -2358,6 +2373,7 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 				'locale'        => $locale,
 				'content'       => $content,
 				'types'         => array_values( array_unique( $types ) ),
+				'design_ids'    => $design_ids,
 				'from'          => $from,
 				'to'            => $to,
 				'flags'         => wp_parse_args(
@@ -2513,6 +2529,8 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 		// wpmu_create_blog() leaves wp_installing() on, and the rest of the request would not find
 		// its transients (the download links to revoke after an import).
 		$installing     = wp_installing();
+		// The plugins and theme chosen for new sites are not applied: the copy brings its own.
+		add_filter( 'apg_multisite_apply_new_site_defaults', '__return_false' );
 		self::$creating = true;
 		$new_id         = wpmu_create_blog(
 			$domain,
@@ -2524,6 +2542,7 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 		);
 		wp_installing( $installing );
 		self::$creating = false;
+		remove_filter( 'apg_multisite_apply_new_site_defaults', '__return_false' );
 
 		return $new_id;
 	}
@@ -2665,6 +2684,7 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 				return $tables + 5 - $job['index'];
 			case 'fix':
 				return 5;
+			case 'design':
 			case 'media':
 				return 4;
 			case 'files':
@@ -2695,6 +2715,8 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 				$table = 'replace' === $job['step'] && '' !== $table ? $this->target_table( $job, $table ) : $table;
 				/* translators: %s: database table. */
 				return sprintf( 'tables' === $job['step'] ? __( 'Copying the table %s', 'apg-multisite-suite' ) : __( 'Updating the addresses of %s', 'apg-multisite-suite' ), $table );
+			case 'design':
+				return __( 'Copying the design of the theme', 'apg-multisite-suite' );
 			case 'media':
 				return __( 'Linking the media items', 'apg-multisite-suite' );
 			case 'files':
@@ -2722,6 +2744,8 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 				return $this->step_replace( $job );
 			case 'fix':
 				return $this->step_fix( $job );
+			case 'design':
+				return $this->step_design( $job );
 			case 'media':
 				return $this->step_media( $job );
 			case 'files':
@@ -3095,7 +3119,10 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 		if ( 'types' === $job['content'] ) {
 			$placeholders = implode( ',', array_fill( 0, count( $job['types'] ), '%s' ) );
 			// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- One %s per type.
-			$conditions[] = $wpdb->prepare( "p.post_type IN ( {$placeholders} )", $job['types'] );
+			$types = $wpdb->prepare( "p.post_type IN ( {$placeholders} )", $job['types'] );
+			// The media and synced patterns the design uses (see design_references()).
+			$ids          = ! empty( $job['design_ids'] ) ? array_filter( array_map( 'absint', (array) $job['design_ids'] ) ) : array();
+			$conditions[] = $ids ? '( ' . $types . ' OR p.ID IN ( ' . implode( ',', $ids ) . ' ) )' : $types;
 		}
 
 		if ( '' !== $job['from'] || '' !== $job['to'] ) {
@@ -3714,9 +3741,315 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 			}
 		}
 
-		$job['step']   = 'media';
+		$job['step']   = 'design';
 		$job['offset'] = 0;
 		$job['last']   = 0;
+
+		return $job;
+	}
+
+	/**
+	 * Media items and synced patterns used by the design of a site (see DESIGN_TYPES), with its
+	 * logo and icon: a copy filtered by type keeps them with it.
+	 *
+	 * @param int $site_id Site.
+	 * @return int[] Post IDs.
+	 */
+	private function design_references( $site_id ) {
+		global $wpdb;
+
+		$posts        = $wpdb->get_blog_prefix( (int) $site_id ) . 'posts';
+		$placeholders = implode( ',', array_fill( 0, count( self::DESIGN_TYPES ), '%s' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table built from the prefix; one %s per type.
+		$contents = (array) $wpdb->get_col( $wpdb->prepare( "SELECT post_content FROM `{$posts}` WHERE post_type IN ( {$placeholders} ) AND post_status NOT IN ( 'auto-draft', 'trash', 'inherit' )", self::DESIGN_TYPES ) );
+
+		$ids = array();
+		foreach ( $contents as $content ) {
+			$ids = array_merge( $ids, self::referenced_ids( (string) $content ) );
+		}
+		foreach ( array( 'site_logo', 'site_icon' ) as $option ) {
+			$ids[] = (int) get_blog_option( (int) $site_id, $option );
+		}
+
+		return array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
+	}
+
+	/**
+	 * Post IDs a block content refers to: images and other media (background images too), synced
+	 * patterns and navigation menus.
+	 *
+	 * @param string $content Content.
+	 * @return int[]
+	 */
+	private static function referenced_ids( $content ) {
+		$ids = array();
+		if ( preg_match_all( '/\bwp-image-(\d+)\b/', $content, $found ) ) {
+			$ids = $found[1];
+		}
+		if ( preg_match_all( '/<!-- wp:(?:image|cover|file|video|audio|media-text|gallery|block|navigation)\s+(\{.*?\})\s*\/?-->/s', $content, $blocks ) ) {
+			foreach ( $blocks[1] as $attributes ) {
+				if ( preg_match_all( '/"(?:id|mediaId|ref)":(\d+)/', $attributes, $found ) ) {
+					$ids = array_merge( $ids, $found[1] );
+				}
+				if ( preg_match_all( '/"ids":\[([\d,]*)\]/', $attributes, $found ) ) {
+					foreach ( $found[1] as $list ) {
+						$ids = array_merge( $ids, explode( ',', $list ) );
+					}
+				}
+			}
+		}
+		$ids = array_merge( $ids, APG_Multisite_Media_Mapper::background_image_ids( $content ) );
+
+		return array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
+	}
+
+	/**
+	 * Without content, the design of the source still goes to the clone: its theme and settings
+	 * came with the options, and a block theme keeps the rest in posts (see DESIGN_TYPES). They
+	 * are added to the content of the target with new IDs, and what points to them follows: the
+	 * menus of the navigation blocks, the synced patterns, the images (copied as a duplicate does),
+	 * the font faces of each family and the Additional CSS of the theme mods. Over an existing
+	 * site, its templates, parts, styles and CSS of the same theme give way to those of the source,
+	 * and its menus and synced patterns with the same slug are overwritten in place.
+	 *
+	 * @param array $job Job.
+	 * @return array
+	 */
+	private function step_design( array $job ) {
+		global $wpdb;
+
+		if ( 'none' !== $job['content'] || ! $this->copied( $job, 'options' ) ) {
+			$job['step'] = 'media';
+			return $job;
+		}
+
+		// Over an existing site its content tables are copied aside first, one per request, so
+		// undoing the job takes the design back out.
+		if ( 'over' === $job['mode'] && ! empty( $job['backup'] ) ) {
+			foreach ( array( 'posts', 'postmeta', 'terms', 'term_taxonomy', 'term_relationships', 'termmeta' ) as $suffix ) {
+				$table = $job['target_prefix'] . $suffix;
+				if ( ! isset( $job['backups'][ $table ] ) ) {
+					return $this->backup_table( $job, $table );
+				}
+			}
+		}
+
+		$source = (int) $job['source'];
+		$target = (int) $job['target'];
+		$from   = $job['source_prefix'];
+		$to     = $job['target_prefix'];
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Tables built from the prefixes; values prepared. Rows are written as they are, as the rest of the clone, so neither kses nor the hooks of a save change the markup.
+		$placeholders = implode( ',', array_fill( 0, count( self::DESIGN_TYPES ), '%s' ) );
+		$rows         = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$from}posts` WHERE post_type IN ( {$placeholders} ) AND post_status NOT IN ( 'auto-draft', 'trash', 'inherit' ) ORDER BY ID ASC", self::DESIGN_TYPES ), ARRAY_A );
+
+		// The synced patterns the design uses.
+		$refs = array();
+		foreach ( $rows as $row ) {
+			$refs = array_merge( $refs, self::referenced_ids( (string) $row['post_content'] ) );
+		}
+		$refs = array_values( array_unique( array_filter( array_map( 'intval', $refs ) ) ) );
+		if ( $refs ) {
+			$rows = array_merge( $rows, (array) $wpdb->get_results( "SELECT * FROM `{$from}posts` WHERE post_type = 'wp_block' AND post_status NOT IN ( 'auto-draft', 'trash', 'inherit' ) AND ID IN ( " . implode( ',', $refs ) . ' )', ARRAY_A ) );
+		}
+
+		if ( ! $rows ) {
+			$job         = $this->design_options( $job, array() );
+			$job['step'] = 'media';
+			return $job;
+		}
+
+		$ids   = implode( ',', array_map( 'intval', wp_list_pluck( $rows, 'ID' ) ) );
+		$terms = array();
+		foreach ( (array) $wpdb->get_results( "SELECT r.object_id, tt.taxonomy, t.slug FROM `{$from}term_relationships` r INNER JOIN `{$from}term_taxonomy` tt ON ( tt.term_taxonomy_id = r.term_taxonomy_id ) INNER JOIN `{$from}terms` t ON ( t.term_id = tt.term_id ) WHERE r.object_id IN ( {$ids} ) AND tt.taxonomy IN ( 'wp_theme', 'wp_template_part_area' )" ) as $term ) {
+			$terms[ (int) $term->object_id ][ $term->taxonomy ][] = $term->slug;
+		}
+		$meta = array();
+		foreach ( (array) $wpdb->get_results( "SELECT post_id, meta_key, meta_value FROM `{$from}postmeta` WHERE post_id IN ( {$ids} ) AND meta_key NOT IN ( '_edit_lock', '_edit_last' ) ORDER BY meta_id ASC" ) as $field ) {
+			$meta[ (int) $field->post_id ][] = array( $field->meta_key, $field->meta_value );
+		}
+
+		switch_to_blog( $target );
+
+		// Over an existing site: what the source brings for the same theme replaces what it had, or
+		// WordPress would pick one of the two. A font family it already has is kept with its faces.
+		$map  = array();
+		$kept = array();
+		foreach ( $rows as $row ) {
+			$id    = (int) $row['ID'];
+			$theme = isset( $terms[ $id ]['wp_theme'][0] ) ? $terms[ $id ]['wp_theme'][0] : '';
+			if ( in_array( $row['post_type'], array( 'wp_template', 'wp_template_part', 'wp_global_styles', 'custom_css' ), true ) ) {
+				$same = $wpdb->get_col(
+					$wpdb->prepare(
+						"SELECT p.ID FROM `{$to}posts` p WHERE p.post_type = %s AND p.post_name = %s AND ( %s = '' OR EXISTS ( SELECT 1 FROM `{$to}term_relationships` r INNER JOIN `{$to}term_taxonomy` tt ON ( tt.term_taxonomy_id = r.term_taxonomy_id ) INNER JOIN `{$to}terms` t ON ( t.term_id = tt.term_id ) WHERE r.object_id = p.ID AND tt.taxonomy = 'wp_theme' AND t.slug = %s ) )",
+						$row['post_type'],
+						$row['post_name'],
+						$theme,
+						$theme
+					)
+				);
+				foreach ( $same as $old ) {
+					wp_delete_post( (int) $old, true );
+				}
+			} elseif ( 'wp_font_family' === $row['post_type'] ) {
+				$existing = (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM `{$to}posts` WHERE post_type = 'wp_font_family' AND post_name = %s AND post_status NOT IN ( 'auto-draft', 'trash' ) LIMIT 1", $row['post_name'] ) );
+				if ( $existing ) {
+					$map[ $id ]  = $existing;
+					$kept[ $id ] = true;
+					continue;
+				}
+			} elseif ( 'over' === $job['mode'] && in_array( $row['post_type'], array( 'wp_navigation', 'wp_block' ), true ) ) {
+				// Recloning: the menu or pattern with the same slug is the one the previous clone
+				// left. It is overwritten in place instead of added again, so the site does not end
+				// up with two of each and whatever points to its ID keeps working.
+				$existing = (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM `{$to}posts` WHERE post_type = %s AND post_name = %s AND post_status NOT IN ( 'auto-draft', 'trash', 'inherit' ) ORDER BY ID ASC LIMIT 1", $row['post_type'], $row['post_name'] ) );
+				if ( $existing ) {
+					$data = $row;
+					unset( $data['ID'] );
+					$data['post_parent'] = 0;
+					$wpdb->update( "{$to}posts", $data, array( 'ID' => $existing ) );
+					// Its fields are written again below, from the source.
+					$wpdb->delete( "{$to}postmeta", array( 'post_id' => $existing ) );
+					$map[ $id ] = $existing;
+					continue;
+				}
+			}
+			if ( 'wp_font_face' === $row['post_type'] && isset( $kept[ (int) $row['post_parent'] ] ) ) {
+				continue;
+			}
+
+			$data = $row;
+			unset( $data['ID'] );
+			$data['post_parent'] = 0;
+			if ( $wpdb->insert( "{$to}posts", $data ) ) {
+				$map[ $id ] = (int) $wpdb->insert_id;
+			}
+		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
+
+		// Then what each one holds, once every new ID is known.
+		foreach ( $rows as $row ) {
+			$id = (int) $row['ID'];
+			if ( ! isset( $map[ $id ] ) || isset( $kept[ $id ] ) ) {
+				continue;
+			}
+			$new = $map[ $id ];
+
+			// Navigation menus and synced patterns, by ref; the images, as a duplicate does.
+			$content = preg_replace_callback(
+				'/<!-- wp:(?:navigation|block)\s+\{.*?\}\s*\/?-->/s',
+				function ( $block ) use ( $map ) {
+					return preg_replace_callback(
+						'/"ref":(\d+)/',
+						function ( $ref ) use ( $map ) {
+							return '"ref":' . ( isset( $map[ (int) $ref[1] ] ) ? $map[ (int) $ref[1] ] : (int) $ref[1] );
+						},
+						$block[0]
+					);
+				},
+				(string) $row['post_content']
+			);
+			// Images and backgrounds of blocks and of the global styles, which name their image by ID.
+			$content = APG_Multisite_Cloner::map_content_media( $content, $source, $target );
+
+			$changes = array(
+				'post_parent' => isset( $map[ (int) $row['post_parent'] ] ) ? $map[ (int) $row['post_parent'] ] : 0,
+			);
+			$texts   = array(
+				'post_content'          => $content,
+				'post_content_filtered' => (string) $row['post_content_filtered'],
+				'post_excerpt'          => (string) $row['post_excerpt'],
+			);
+			foreach ( $texts as $column => $value ) {
+				$complete           = true;
+				$changes[ $column ] = $this->replace_deep( $value, $job['pairs'], $complete );
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Row written by this step.
+			$wpdb->update( "{$to}posts", $changes, array( 'ID' => $new ) );
+
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.SlowDBQuery.slow_db_query_meta_key,WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Rows written by this step, not a query.
+			foreach ( isset( $meta[ $id ] ) ? $meta[ $id ] : array() as $field ) {
+				$complete = true;
+				$wpdb->insert(
+					"{$to}postmeta",
+					array(
+						'post_id'    => $new,
+						'meta_key'   => $field[0],
+						'meta_value' => $this->replace_deep( $field[1], $job['pairs'], $complete ),
+					)
+				);
+			}
+			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.SlowDBQuery.slow_db_query_meta_key,WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			foreach ( isset( $terms[ $id ] ) ? $terms[ $id ] : array() as $taxonomy => $slugs ) {
+				if ( taxonomy_exists( $taxonomy ) ) {
+					wp_set_object_terms( $new, $slugs, $taxonomy );
+				}
+			}
+			clean_post_cache( $new );
+		}
+
+		$job = $this->design_options( $job, $map );
+
+		if ( function_exists( 'wp_clean_theme_json_cache' ) ) {
+			wp_clean_theme_json_cache();
+		}
+		restore_current_blog();
+
+		$job['step'] = 'media';
+
+		return $job;
+	}
+
+	/**
+	 * Options of the target (copied from the source) that point to posts of the design: the
+	 * Additional CSS of each theme, and the logo and icon of the site, which get their copies.
+	 * Runs on the target site.
+	 *
+	 * @param array $job Job.
+	 * @param int[] $map Source post ID => post ID on the target.
+	 * @return array
+	 */
+	private function design_options( array $job, array $map ) {
+		global $wpdb;
+
+		$switched = get_current_blog_id() !== (int) $job['target'];
+		if ( $switched ) {
+			switch_to_blog( (int) $job['target'] );
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Option names, read as they are now.
+		$names = (array) $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'theme\\_mods\\_%'" );
+		foreach ( $names as $name ) {
+			$mods = get_option( $name );
+			if ( ! is_array( $mods ) || empty( $mods['custom_css_post_id'] ) || (int) $mods['custom_css_post_id'] < 1 ) {
+				continue;
+			}
+			// An ID of the source would name another post here: without its copy, WordPress finds
+			// the CSS of the theme by its name.
+			$old = (int) $mods['custom_css_post_id'];
+			if ( isset( $map[ $old ] ) ) {
+				$mods['custom_css_post_id'] = $map[ $old ];
+			} else {
+				unset( $mods['custom_css_post_id'] );
+			}
+			update_option( $name, $mods );
+		}
+
+		foreach ( array( 'site_logo', 'site_icon' ) as $option ) {
+			$old = (int) get_option( $option );
+			if ( $old ) {
+				$new = APG_Multisite_Media_Mapper::get_equivalent( (int) $job['source'], $old, (int) $job['target'] );
+				if ( $new ) {
+					update_option( $option, $new );
+				} else {
+					delete_option( $option );
+				}
+			}
+		}
+
+		if ( $switched ) {
+			restore_current_blog();
+		}
 
 		return $job;
 	}

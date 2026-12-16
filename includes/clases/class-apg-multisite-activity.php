@@ -99,6 +99,8 @@ final class APG_Multisite_Activity extends WP_List_Table {
 		foreach ( APG_Multisite::instance()->get_modules() as $id => $module ) {
 			$names[ $id ] = $module->get_name();
 		}
+		// What is not a module: the plugins and themes of the network.
+		$names['plugins'] = __( 'Plugins and themes', 'apg-multisite-suite' );
 		return $names;
 	}
 
@@ -119,6 +121,12 @@ final class APG_Multisite_Activity extends WP_List_Table {
 
 		$labels = array(
 			'stock'               => __( 'Stock moved', 'apg-multisite-suite' ),
+			'plugins_activate'    => __( 'Plugins activated in sites', 'apg-multisite-suite' ),
+			'plugins_deactivate'  => __( 'Plugins deactivated in sites', 'apg-multisite-suite' ),
+			'new_site_defaults'   => __( 'Plugins or theme of a new site not applied', 'apg-multisite-suite' ),
+			'html_filtered'       => __( 'HTML removed from a copy', 'apg-multisite-suite' ),
+			'block_settings'      => __( 'Block theme settings not copied', 'apg-multisite-suite' ),
+			'variation'           => __( 'Variation added to the linked products', 'apg-multisite-suite' ),
 			'coupon'              => __( 'Coupon shared', 'apg-multisite-suite' ),
 			'member_add'          => __( 'Member added', 'apg-multisite-suite' ),
 			'member_remove'       => __( 'Member removed', 'apg-multisite-suite' ),

@@ -10,7 +10,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Adds to every entry of the XML sitemaps the same alternate links the pages print in their head
  * (`<xhtml:link rel="alternate" hreflang="…">`), so search engines find the translations of a page
- * without having to visit it. Works with the sitemaps of WordPress, Rank Math and Yoast SEO.
+ * without having to visit it. Works with the sitemaps of WordPress, Rank Math, Yoast SEO, SEOPress,
+ * All in One SEO and Slim SEO.
  *
  * Only the stored URLs of the translations are used: they are computed on their own site, they are
  * empty while a translation is not published, and reading them costs one indexed query per entry,
@@ -85,6 +86,22 @@ final class APG_Multisite_Sitemaps {
 		add_filter( 'rank_math/sitemap/url', array( $this, 'seo_output' ), 10, 2 );
 		add_filter( 'wpseo_sitemap_entry', array( $this, 'seo_entry' ), 10, 3 );
 		add_filter( 'wpseo_sitemap_url', array( $this, 'seo_output' ), 10, 2 );
+
+		// SEOPress: the same, with its own entry filters.
+		add_filter( 'seopress_sitemaps_single_url', array( $this, 'seopress_post_entry' ), 10, 2 );
+		add_filter( 'seopress_sitemaps_term_single_url', array( $this, 'seopress_term_entry' ), 10, 2 );
+		add_filter( 'seopress_sitemaps_url', array( $this, 'seo_output' ), 10, 2 );
+
+		// All in One SEO prints the alternate links of an entry itself, from its "languages".
+		add_filter( 'aioseo_sitemap_post', array( $this, 'aioseo_entry' ), 10, 4 );
+		add_filter( 'aioseo_sitemap_term', array( $this, 'aioseo_entry' ), 10, 4 );
+
+		// Slim SEO: an action inside each <url>, where the links are printed.
+		add_action( 'slim_seo_sitemap_post', array( $this, 'slim_seo_post' ) );
+		add_action( 'slim_seo_sitemap_term', array( $this, 'slim_seo_term' ) );
+
+		// The SEO Framework has no filter for an entry of its sitemap: with its option to use the
+		// sitemap of WordPress, the links come with it.
 	}
 
 	/**
@@ -306,6 +323,132 @@ final class APG_Multisite_Sitemaps {
 		$before = rtrim( substr( $output, 0, $position ), "\t " );
 
 		return $before . self::links_xml( $url[ self::KEY ] ) . substr( $output, strlen( $before ) );
+	}
+
+	/**
+	 * SEOPress: links of a post in its entry. Its loc comes with HTML entities.
+	 *
+	 * @param array   $url  Entry: loc, mod, images.
+	 * @param WP_Post $post Post.
+	 * @return array
+	 */
+	public function seopress_post_entry( $url, $post ) {
+		return self::seopress_entry( $url, 'post', $post instanceof WP_Post ? $post->ID : 0 );
+	}
+
+	/**
+	 * SEOPress: links of a term in its entry.
+	 *
+	 * @param array   $url  Entry: loc, mod, images.
+	 * @param WP_Term $term Term.
+	 * @return array
+	 */
+	public function seopress_term_entry( $url, $term ) {
+		return self::seopress_entry( $url, 'term', $term instanceof WP_Term ? $term->term_id : 0 );
+	}
+
+	/**
+	 * SEOPress: adds the links of an object to its entry, computed from its decoded address.
+	 *
+	 * @param array  $url         Entry.
+	 * @param string $object_type post|term.
+	 * @param int    $object_id   Object ID.
+	 * @return array
+	 */
+	private static function seopress_entry( $url, $object_type, $object_id ) {
+		if ( ! is_array( $url ) || empty( $url['loc'] ) || ! $object_id ) {
+			return $url;
+		}
+		$links = self::alternates( $object_type, (int) $object_id, html_entity_decode( (string) $url['loc'], ENT_QUOTES | ENT_HTML401, 'UTF-8' ) );
+		if ( $links ) {
+			$url[ self::KEY ] = $links;
+		}
+		return $url;
+	}
+
+	/**
+	 * All in One SEO: the links of a post or a term, in the "languages" of its entry. A language it
+	 * already has (from WPML or Weglot) is kept.
+	 *
+	 * @param array  $entry       Entry: loc and others.
+	 * @param mixed  $object_id   Post or term ID.
+	 * @param string $object_name Post type or taxonomy.
+	 * @param string $entry_type  post|term.
+	 * @return array
+	 */
+	public function aioseo_entry( $entry, $object_id, $object_name = '', $entry_type = '' ) {
+		unset( $object_name );
+		if ( ! is_array( $entry ) || empty( $entry['loc'] ) || ! is_numeric( $object_id ) || ! in_array( $entry_type, array( 'post', 'term' ), true ) ) {
+			return $entry;
+		}
+
+		$links = self::alternates( $entry_type, (int) $object_id, (string) $entry['loc'] );
+		if ( ! $links ) {
+			return $entry;
+		}
+
+		$languages = isset( $entry['languages'] ) && is_array( $entry['languages'] ) ? $entry['languages'] : array();
+		$known     = array();
+		foreach ( $languages as $language ) {
+			if ( isset( $language['language'] ) ) {
+				$known[ strtolower( (string) $language['language'] ) ] = true;
+			}
+		}
+		foreach ( $links as $code => $href ) {
+			if ( ! isset( $known[ strtolower( (string) $code ) ] ) ) {
+				$languages[] = array(
+					'language' => (string) $code,
+					'location' => (string) $href,
+				);
+			}
+		}
+		$entry['languages'] = $languages;
+
+		return $entry;
+	}
+
+	/**
+	 * Slim SEO: prints the links of a post inside its `<url>`.
+	 *
+	 * @param WP_Post $post Post.
+	 */
+	public function slim_seo_post( $post ) {
+		if ( $post instanceof WP_Post ) {
+			self::print_links( 'post', $post->ID, (string) get_permalink( $post ) );
+		}
+	}
+
+	/**
+	 * Slim SEO: prints the links of a term inside its `<url>`.
+	 *
+	 * @param WP_Term $term Term.
+	 */
+	public function slim_seo_term( $term ) {
+		if ( $term instanceof WP_Term ) {
+			$url = get_term_link( $term );
+			self::print_links( 'term', $term->term_id, is_wp_error( $url ) ? '' : (string) $url );
+		}
+	}
+
+	/**
+	 * Prints the alternate links of an object, for the SEO plugins that print their entries.
+	 *
+	 * @param string $object_type post|term.
+	 * @param int    $object_id   Object ID.
+	 * @param string $own_url     URL of the object in the sitemap.
+	 */
+	private static function print_links( $object_type, $object_id, $own_url ) {
+		if ( '' === $own_url ) {
+			return;
+		}
+		foreach ( self::alternates( $object_type, (int) $object_id, $own_url ) as $code => $url ) {
+			printf(
+				"\t\t" . '<xhtml:link xmlns:xhtml="%1$s" rel="alternate" hreflang="%2$s" href="%3$s" />' . "\n",
+				esc_attr( self::XHTML ),
+				esc_attr( (string) $code ),
+				esc_url( (string) $url )
+			);
+		}
 	}
 
 	/**

@@ -97,6 +97,9 @@ final class APG_Multisite {
 
 		// Details of the sites and the plugins each one may activate.
 		APG_Multisite_Sites::register();
+		// Groups of sites, and where each plugin and theme is active.
+		APG_Multisite_Site_Groups::register();
+		APG_Multisite_Plugin_Usage::register();
 
 		APG_Multisite_Log::boot();
 		if ( is_admin() ) {

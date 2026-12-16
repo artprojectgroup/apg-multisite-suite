@@ -46,11 +46,37 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 	const OWN_PREFIX = 'apg_multisite_';
 
 	/**
+	 * What belongs to a block theme: copied only between sites with the same block theme.
+	 */
+	const BLOCK_ITEMS = array( 'block_menus', 'templates', 'global_styles', 'fonts' );
+
+	/**
+	 * Post meta never copied with a navigation menu, a template or a font.
+	 */
+	const BLOCK_META_SKIP = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date' );
+
+	/**
 	 * Whether the copy being worked out is a simulation: nothing is created on the target.
 	 *
 	 * @var bool
 	 */
 	private $previewing = false;
+
+	/**
+	 * Font files the copy being written has put in the fonts folder of the target, which did not
+	 * have them: the undo takes them away.
+	 *
+	 * @var string[]
+	 */
+	private $font_files = array();
+
+	/**
+	 * Font files the copy being written has had to give another name on the target, because a
+	 * different file had theirs: old name => new name.
+	 *
+	 * @var array
+	 */
+	private $font_renamed = array();
 
 	/**
 	 * {@inheritDoc}
@@ -94,6 +120,11 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 			'menus'      => __( 'Menus and their locations', 'apg-multisite-suite' ),
 			'widgets'    => __( 'Widgets', 'apg-multisite-suite' ),
 		);
+		// Offered only where they mean something: a network without block themes has none.
+		$blocks = self::network_has_block_theme();
+		if ( $blocks ) {
+			$items['block_menus'] = __( 'Navigation menus of the block theme', 'apg-multisite-suite' );
+		}
 
 
 		return $items;
@@ -429,6 +460,9 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 				$ok = $ok && ! wp_get_custom_css_post( $stylesheet );
 			}
 		}
+		if ( isset( $before['blocks'] ) && is_array( $before['blocks'] ) ) {
+			$ok = $this->restore_blocks( $before['blocks'] ) && $ok;
+		}
 		delete_option( 'rewrite_rules' );
 
 		return $ok;
@@ -559,7 +593,10 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 	 *                       what the target had could not be kept to undo the copy.
 	 */
 	private function copy_to( $source, $target, array $items, array $names, $run = '' ) {
+		$blocks = $this->block_items_for( $source, $target, $items, true );
 		switch_to_blog( $source );
+		$blocks = $blocks ? $this->read_blocks( $blocks ) : null;
+
 		$menus = in_array( 'menus', $items, true ) ? $this->read_menus() : null;
 		$css   = null;
 		$options = $this->read_options( $items, $names );
@@ -569,7 +606,7 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 
 		// What the target has now, kept before anything changes, to undo the copy: without it,
 		// nothing is changed.
-		if ( '' !== $run && ! $this->keep_before( $run, $source, $target, array_keys( $options ), $menus, $css ) ) {
+		if ( '' !== $run && ! $this->keep_before( $run, $source, $target, array_keys( $options ), $menus, $css, $blocks ) ) {
 			restore_current_blog();
 			return new WP_Error( 'backup', __( 'What the target site had could not be kept to undo the copy, so nothing has been copied. Try again.', 'apg-multisite-suite' ) );
 		}
@@ -581,9 +618,22 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 		}
 
 		foreach ( $options as $name => $value ) {
-			update_option( $name, $this->map_option( $name, $value, $source, $target ) );
+			$value = $this->map_option( $name, $value, $source, $target );
+			if ( null !== $value ) {
+				update_option( $name, $value );
+			}
 		}
 
+
+		if ( null !== $blocks ) {
+			$ok = $this->write_blocks( $blocks, $source, $target ) && $ok;
+			if ( '' !== $run && $this->font_files ) {
+				$ok = $this->keep_font_files( $run, $target, $this->font_files ) && $ok;
+			}
+		}
+
+		// The pages cached with the settings before the copy.
+		APG_Multisite_Cache::purge_site( $target );
 
 		restore_current_blog();
 
@@ -655,9 +705,10 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 	 * @param string[]   $names  Options the copy writes.
 	 * @param array|null $menus  Menus the copy writes, null when it writes none.
 	 * @param array|null $css    Stylesheet and CSS the copy writes, null when none.
+	 * @param array|null $blocks Block theme settings the copy writes, null when none.
 	 * @return bool Whether it is saved.
 	 */
-	private function keep_before( $run, $source, $target, array $names, $menus, $css ) {
+	private function keep_before( $run, $source, $target, array $names, $menus, $css, $blocks = null ) {
 		$before = array( 'options' => array() );
 		foreach ( $names as $name ) {
 			$value                      = get_option( $name, null );
@@ -684,6 +735,9 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 				'existed'    => (bool) wp_get_custom_css_post( (string) $css[0] ),
 			);
 		}
+		if ( null !== $blocks ) {
+			$before['blocks'] = $this->snapshot_blocks( $blocks );
+		}
 
 		return $this->update_undo(
 			function ( array $copies ) use ( $run, $source, $target, $before ) {
@@ -705,6 +759,34 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 			},
 			function ( array $saved ) use ( $run, $target ) {
 				return isset( $saved[ $run ]['targets'][ $target ] );
+			}
+		);
+	}
+
+	/**
+	 * Adds to what a copy keeps of a target site the font files it has put there, which are
+	 * known only once they are written, so undoing the copy takes them away.
+	 *
+	 * @param string   $run    Copy.
+	 * @param int      $target Target site.
+	 * @param string[] $files  Names of the files, relative to the fonts folder of the target.
+	 * @return bool Whether it is saved.
+	 */
+	private function keep_font_files( $run, $target, array $files ) {
+		$target = (int) $target;
+
+		return $this->update_undo(
+			function ( array $copies ) use ( $run, $target, $files ) {
+				if ( isset( $copies[ $run ]['targets'][ $target ]['blocks'] ) ) {
+					$kept = isset( $copies[ $run ]['targets'][ $target ]['blocks']['files'] ) ? (array) $copies[ $run ]['targets'][ $target ]['blocks']['files'] : array();
+
+					$copies[ $run ]['targets'][ $target ]['blocks']['files'] = array_values( array_unique( array_merge( $kept, $files ) ) );
+				}
+				return $copies;
+			},
+			function ( array $saved ) use ( $run, $target, $files ) {
+				$kept = isset( $saved[ $run ]['targets'][ $target ]['blocks']['files'] ) ? (array) $saved[ $run ]['targets'][ $target ]['blocks']['files'] : array();
+				return ! array_diff( $files, $kept );
 			}
 		);
 	}
@@ -746,7 +828,11 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 	 */
 	private function preview_to( $source, $target, array $items, array $names ) {
 		$no_store = false;
+		$blocks   = $this->block_items_for( $source, $target, $items, false );
+		$other    = array_intersect( $items, self::BLOCK_ITEMS ) && ! $blocks;
 		switch_to_blog( $source );
+		$blocks = $blocks ? $this->read_blocks( $blocks ) : null;
+
 		$menus = in_array( 'menus', $items, true ) ? wp_list_pluck( wp_get_nav_menus(), 'name' ) : array();
 		$css   = null;
 		$theme   = (string) get_option( 'stylesheet' );
@@ -757,7 +843,8 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 		$changed          = array();
 		$this->previewing = true;
 		foreach ( $options as $name => $value ) {
-			if ( maybe_serialize( get_option( $name, null ) ) !== maybe_serialize( $this->map_option( $name, $value, $source, $target ) ) ) {
+			$value = $this->map_option( $name, $value, $source, $target );
+			if ( null !== $value && maybe_serialize( get_option( $name, null ) ) !== maybe_serialize( $value ) ) {
 				$changed[] = $name;
 			}
 		}
@@ -777,6 +864,12 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 		}
 		if ( $no_store ) {
 			$parts[] = __( 'WooCommerce is not active on this site: its settings are not copied.', 'apg-multisite-suite' );
+		}
+		if ( $other ) {
+			$parts[] = self::block_theme_notice();
+		}
+		if ( null !== $blocks ) {
+			$parts = array_merge( $parts, $this->describe_blocks( $blocks, $target ) );
 		}
 
 		APG_Multisite_Log::add(
@@ -882,7 +975,7 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 	 * @param mixed  $value  Option value.
 	 * @param int    $source Source site.
 	 * @param int    $target Target site.
-	 * @return mixed
+	 * @return mixed Value for the target; null when the option is not to be written there.
 	 */
 	private function map_option( $name, $value, $source, $target ) {
 		// The menu of a Navigation Menu widget, found by its slug: the same number is another menu
@@ -1133,6 +1226,748 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 				'reference'   => (string) $slug,
 			)
 		);
+	}
+
+	/**
+	 * Whether any site of the network uses a block theme.
+	 *
+	 * @return bool
+	 */
+	private static function network_has_block_theme() {
+		foreach ( APG_Multisite_Network::instance()->get_site_ids() as $site_id ) {
+			$theme = wp_get_theme( (string) get_blog_option( $site_id, 'stylesheet', '' ) );
+			if ( $theme->exists() && $theme->is_block_theme() ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Why the block theme settings are not copied to a site.
+	 *
+	 * @return string
+	 */
+	private static function block_theme_notice() {
+		return __( 'The source and target sites do not use the same block theme: their navigation menus, templates, global styles and fonts are not copied.', 'apg-multisite-suite' );
+	}
+
+	/**
+	 * Block theme settings that can be copied from one site to another: none unless both use the
+	 * same block theme, since templates and styles belong to a theme and a menu of blocks means
+	 * nothing to a classic theme.
+	 *
+	 * @param int      $source Source site.
+	 * @param int      $target Target site.
+	 * @param string[] $items  What to copy.
+	 * @param bool     $log    Whether to log the settings left out.
+	 * @return string[]
+	 */
+	private function block_items_for( $source, $target, array $items, $log ) {
+		$blocks = array_values( array_intersect( $items, self::BLOCK_ITEMS ) );
+		if ( ! $blocks ) {
+			return array();
+		}
+
+		$stylesheet = (string) get_blog_option( (int) $source, 'stylesheet', '' );
+		$theme      = wp_get_theme( $stylesheet );
+		if ( '' !== $stylesheet && (string) get_blog_option( (int) $target, 'stylesheet', '' ) === $stylesheet && $theme->exists() && $theme->is_block_theme() ) {
+			return $blocks;
+		}
+
+		if ( $log ) {
+			$this->log_block_failure( $source, $target, '', self::block_theme_notice() );
+		}
+
+		return array();
+	}
+
+	/**
+	 * Logs block theme settings that were not copied.
+	 *
+	 * @param int    $source    Source site.
+	 * @param int    $target    Target site.
+	 * @param string $reference What was not copied.
+	 * @param string $message   Why.
+	 */
+	private function log_block_failure( $source, $target, $reference, $message ) {
+		APG_Multisite_Log::add(
+			$this->get_id(),
+			'block_settings',
+			array(
+				'status'      => 'failed',
+				'blog_id'     => (int) $source,
+				'target_blog' => (int) $target,
+				'reference'   => (string) $reference,
+				'detail'      => array( 'message' => (string) $message ),
+			)
+		);
+	}
+
+	/**
+	 * Posts of the current site of a block type, of the active theme when they belong to one.
+	 *
+	 * @param string   $type   Post type.
+	 * @param string   $slug   Slug, '' for every one.
+	 * @param string   $theme  Theme (term of wp_theme), '' when the type has none.
+	 * @param int|null $parent_id Parent post, null for any.
+	 * @return WP_Post[]
+	 */
+	private static function block_posts( $type, $slug = '', $theme = '', $parent_id = null ) {
+		$args = array(
+			'post_type'        => $type,
+			'post_status'      => 'any',
+			'numberposts'      => '' === $slug ? -1 : 1,
+			'orderby'          => 'ID',
+			'order'            => 'ASC',
+			'suppress_filters' => true,
+		);
+		if ( '' !== $slug ) {
+			$args['name'] = $slug;
+		}
+		if ( '' !== $theme ) {
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- As core finds the templates of a theme.
+			$args['tax_query'] = array(
+				array(
+					'taxonomy' => 'wp_theme',
+					'field'    => 'name',
+					'terms'    => $theme,
+				),
+			);
+		}
+		if ( null !== $parent_id ) {
+			$args['post_parent'] = (int) $parent_id;
+		}
+
+		return get_posts( $args );
+	}
+
+	/**
+	 * A post of a block type as a copy keeps it: fields, every meta value and its terms.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return array
+	 */
+	private static function export_block_post( WP_Post $post ) {
+		$meta = array();
+		foreach ( (array) get_post_meta( $post->ID ) as $key => $values ) {
+			if ( ! in_array( $key, self::BLOCK_META_SKIP, true ) ) {
+				$meta[ $key ] = array_map( 'maybe_unserialize', (array) $values );
+			}
+		}
+		$terms = array();
+		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
+			$names = wp_get_object_terms( $post->ID, $taxonomy, array( 'fields' => 'names' ) );
+			if ( ! is_wp_error( $names ) && $names ) {
+				$terms[ $taxonomy ] = $names;
+			}
+		}
+
+		return array(
+			'id'      => (int) $post->ID,
+			'type'    => $post->post_type,
+			'slug'    => $post->post_name,
+			'title'   => $post->post_title,
+			'content' => $post->post_content,
+			'excerpt' => $post->post_excerpt,
+			'status'  => $post->post_status,
+			'meta'    => $meta,
+			'terms'   => $terms,
+		);
+	}
+
+	/**
+	 * Key of a font face inside its family: style, weight and range of characters.
+	 *
+	 * @param string $content Settings of the face, JSON.
+	 * @return string
+	 */
+	private static function font_face_key( $content ) {
+		$face = json_decode( (string) $content, true );
+		$face = is_array( $face ) ? $face : array();
+
+		return strtolower( implode( '|', array( isset( $face['fontStyle'] ) ? (string) $face['fontStyle'] : 'normal', isset( $face['fontWeight'] ) ? (string) $face['fontWeight'] : '400', isset( $face['unicodeRange'] ) ? (string) $face['unicodeRange'] : '' ) ) );
+	}
+
+	/**
+	 * Reads the block theme settings of the current (source) site.
+	 *
+	 * @param string[] $items Block items to copy.
+	 * @return array Theme, addresses and the posts to copy.
+	 */
+	private function read_blocks( array $items ) {
+		$theme = (string) get_option( 'stylesheet' );
+		$fonts = wp_get_font_dir();
+		$data  = array(
+			'items'      => $items,
+			'theme'      => $theme,
+			'home'       => home_url(),
+			'fonts_url'  => untrailingslashit( (string) $fonts['baseurl'] ),
+			'fonts_path' => untrailingslashit( (string) $fonts['basedir'] ),
+			'menus'      => array(),
+			'patterns'   => array(),
+			'posts'      => array(),
+		);
+
+		// Slugs of the menus and synced patterns, to find their equivalents by them.
+		foreach ( self::block_posts( 'wp_navigation' ) as $post ) {
+			$data['menus'][ (int) $post->ID ] = $post->post_name;
+			if ( in_array( 'block_menus', $items, true ) ) {
+				$data['posts'][] = array( 'kind' => 'menu' ) + self::export_block_post( $post );
+			}
+		}
+		foreach ( self::block_posts( 'wp_block' ) as $post ) {
+			$data['patterns'][ (int) $post->ID ] = $post->post_name;
+		}
+
+		if ( in_array( 'templates', $items, true ) ) {
+			foreach ( array( 'wp_template_part', 'wp_template' ) as $type ) {
+				foreach ( self::block_posts( $type, '', $theme ) as $post ) {
+					$data['posts'][] = array( 'kind' => 'template' ) + self::export_block_post( $post );
+				}
+			}
+		}
+
+		if ( in_array( 'global_styles', $items, true ) ) {
+			foreach ( self::block_posts( 'wp_global_styles', 'wp-global-styles-' . rawurlencode( $theme ), $theme ) as $post ) {
+				$data['posts'][] = array( 'kind' => 'styles' ) + self::export_block_post( $post );
+			}
+		}
+
+		if ( in_array( 'fonts', $items, true ) ) {
+			foreach ( self::block_posts( 'wp_font_family' ) as $post ) {
+				$family          = array( 'kind' => 'font' ) + self::export_block_post( $post );
+				$family['faces'] = array();
+				foreach ( self::block_posts( 'wp_font_face', '', '', $post->ID ) as $face ) {
+					$family['faces'][] = self::export_block_post( $face );
+				}
+				$data['posts'][] = $family;
+			}
+		}
+
+		return $data;
+	}
+
+	/**
+	 * The post of the current (target) site a copied post goes to: the same type and slug, of the
+	 * same theme for templates and styles.
+	 *
+	 * @param array  $entry Post read from the source site.
+	 * @param string $theme Theme.
+	 * @return WP_Post|null
+	 */
+	private static function block_post_here( array $entry, $theme ) {
+		$posts = self::block_posts( $entry['type'], $entry['slug'], in_array( $entry['kind'], array( 'template', 'styles' ), true ) ? $theme : '' );
+
+		return $posts ? $posts[0] : null;
+	}
+
+	/**
+	 * What the current (target) site has of the block theme settings a copy writes, to undo it.
+	 *
+	 * @param array $data Settings read from the source site.
+	 * @return array
+	 */
+	private function snapshot_blocks( array $data ) {
+		$before = array(
+			'theme' => $data['theme'],
+			'posts' => array(),
+		);
+		foreach ( $data['posts'] as $entry ) {
+			$post = self::block_post_here( $entry, $data['theme'] );
+			$kept = array(
+				'kind'    => $entry['kind'],
+				'type'    => $entry['type'],
+				'slug'    => $entry['slug'],
+				'existed' => null !== $post,
+			);
+			if ( null !== $post ) {
+				$kept['post'] = self::export_block_post( $post );
+				if ( 'font' === $entry['kind'] ) {
+					$kept['faces'] = array_map( array( __CLASS__, 'export_block_post' ), self::block_posts( 'wp_font_face', '', '', $post->ID ) );
+				}
+			}
+			$before['posts'][] = $kept;
+		}
+
+		return $before;
+	}
+
+	/**
+	 * Writes a post of a block type on the current site, in place of the one it has, and checks
+	 * it was saved as it was meant to.
+	 *
+	 * @param array        $entry    Post: type, slug, title, content, excerpt, status, meta, terms.
+	 * @param WP_Post|null $existing Post it replaces, null to create one.
+	 * @param int          $parent_id Parent post (the family of a font face).
+	 * @return int Post ID, 0 when it could not be written.
+	 */
+	private static function put_block_post( array $entry, $existing, $parent_id = 0 ) {
+		$post = array(
+			'post_type'    => $entry['type'],
+			'post_name'    => $entry['slug'],
+			'post_title'   => $entry['title'],
+			'post_content' => $entry['content'],
+			'post_excerpt' => $entry['excerpt'],
+			'post_status'  => $entry['status'],
+			'post_parent'  => (int) $parent_id,
+		);
+		if ( $existing instanceof WP_Post ) {
+			$post['ID'] = (int) $existing->ID;
+			$id         = wp_update_post( wp_slash( $post ), true );
+		} else {
+			$id = wp_insert_post( wp_slash( $post ), true );
+		}
+		if ( is_wp_error( $id ) || ! $id ) {
+			return 0;
+		}
+		$id = (int) $id;
+
+		foreach ( isset( $entry['terms'] ) ? (array) $entry['terms'] : array() as $taxonomy => $names ) {
+			if ( taxonomy_exists( $taxonomy ) ) {
+				wp_set_object_terms( $id, (array) $names, $taxonomy );
+			}
+		}
+		self::put_block_meta( $id, isset( $entry['meta'] ) ? (array) $entry['meta'] : array() );
+
+		clean_post_cache( $id );
+		$saved = get_post( $id );
+
+		return $saved instanceof WP_Post && $saved->post_content === $entry['content'] && $saved->post_type === $entry['type'] ? $id : 0;
+	}
+
+	/**
+	 * Leaves a post with exactly these meta fields, every value of each.
+	 *
+	 * @param int   $id   Post ID.
+	 * @param array $meta Key => values.
+	 */
+	private static function put_block_meta( $id, array $meta ) {
+		foreach ( array_keys( (array) get_post_meta( $id ) ) as $key ) {
+			if ( ! isset( $meta[ $key ] ) && ! in_array( $key, self::BLOCK_META_SKIP, true ) ) {
+				delete_post_meta( $id, $key );
+			}
+		}
+		foreach ( $meta as $key => $values ) {
+			delete_post_meta( $id, $key );
+			foreach ( (array) $values as $value ) {
+				add_post_meta( $id, $key, wp_slash( $value ) );
+			}
+		}
+	}
+
+	/**
+	 * Deletes a post of a block type. The files of a font face are not deleted with it: they can
+	 * be shared with the source site (a network with one uploads folder).
+	 *
+	 * @param int $id Post ID.
+	 * @return bool Whether it is gone.
+	 */
+	private static function delete_block_post( $id ) {
+		$id = (int) $id;
+		if ( 'wp_font_family' === get_post_type( $id ) ) {
+			foreach ( self::block_posts( 'wp_font_face', '', '', $id ) as $face ) {
+				self::delete_block_post( $face->ID );
+			}
+		}
+		delete_post_meta( $id, '_wp_font_face_file' );
+		wp_delete_post( $id, true );
+		clean_post_cache( $id );
+
+		return ! get_post( $id );
+	}
+
+	/**
+	 * Content of a navigation menu or a template for the target (current) site: links to pages and
+	 * terms point to their translations, menus and synced patterns to the ones with the same slug.
+	 *
+	 * @param string $content Block markup.
+	 * @param array  $data    Settings read from the source site.
+	 * @param array  $menus   Menus copied in this run: source ID => target ID.
+	 * @param int    $source  Source site.
+	 * @param int    $target  Target site.
+	 * @return string
+	 */
+	private function map_block_content( $content, array $data, array $menus, $source, $target ) {
+		if ( false === strpos( (string) $content, '<!-- wp:' ) ) {
+			return (string) $content;
+		}
+		$home = home_url();
+
+		return (string) preg_replace_callback(
+			'/<!-- wp:(block|navigation|navigation-link|navigation-submenu) (\{.*?\}) (\/)?-->/s',
+			function ( $found ) use ( $data, $menus, $source, $target, $home ) {
+				$attributes = json_decode( $found[2], true );
+				if ( ! is_array( $attributes ) ) {
+					return $found[0];
+				}
+				if ( 'block' === $found[1] || 'navigation' === $found[1] ) {
+					if ( empty( $attributes['ref'] ) || ! is_numeric( $attributes['ref'] ) ) {
+						return $found[0];
+					}
+					$ref = (int) $attributes['ref'];
+					if ( 'navigation' === $found[1] ) {
+						$here = isset( $menus[ $ref ] ) ? $menus[ $ref ] : 0;
+						if ( ! $here && isset( $data['menus'][ $ref ] ) ) {
+							$posts = self::block_posts( 'wp_navigation', $data['menus'][ $ref ] );
+							$here  = $posts ? (int) $posts[0]->ID : 0;
+						}
+						// Without one the block shows the menu WordPress falls back to, not another by ID.
+						if ( $here ) {
+							$attributes['ref'] = $here;
+						} else {
+							unset( $attributes['ref'] );
+						}
+					} else {
+						$here = (int) APG_Multisite_Translations::get_translation( $source, 'post', $ref, $target );
+						if ( ! $here && isset( $data['patterns'][ $ref ] ) ) {
+							$posts = self::block_posts( 'wp_block', $data['patterns'][ $ref ] );
+							$here  = $posts ? (int) $posts[0]->ID : 0;
+						}
+						if ( $here ) {
+							$attributes['ref'] = $here;
+						}
+					}
+				} else {
+					$kind = isset( $attributes['kind'] ) ? (string) $attributes['kind'] : '';
+					$here = 0;
+					if ( ! empty( $attributes['id'] ) && is_numeric( $attributes['id'] ) && in_array( $kind, array( 'post-type', 'taxonomy' ), true ) ) {
+						$here = (int) APG_Multisite_Translations::get_translation( $source, 'taxonomy' === $kind ? 'term' : 'post', (int) $attributes['id'], $target );
+					}
+					if ( $here ) {
+						$link              = 'taxonomy' === $kind ? get_term_link( $here ) : get_permalink( $here );
+						$attributes['id']  = $here;
+						$attributes['url'] = is_string( $link ) ? $link : ( isset( $attributes['url'] ) ? $attributes['url'] : '' );
+					} else {
+						// As the classic menus: a custom link, to the target site when it is local.
+						unset( $attributes['id'] );
+						if ( in_array( $kind, array( 'post-type', 'taxonomy' ), true ) ) {
+							$attributes['kind'] = 'custom';
+						}
+						if ( isset( $attributes['url'] ) && is_string( $attributes['url'] ) ) {
+							$attributes['url'] = self::move_url( $attributes['url'], (string) $data['home'], $home );
+						}
+					}
+				}
+
+				return '<!-- wp:' . $found[1] . ' ' . serialize_block_attributes( $attributes ) . ' ' . $found[3] . '-->';
+			},
+			(string) $content
+		);
+	}
+
+	/**
+	 * Addresses of the fonts of the source site in some content, changed to the fonts folder of
+	 * the current (target) site. JSON content keeps its slashes escaped, so both forms are changed.
+	 *
+	 * @param string $content Content.
+	 * @param string $from    Fonts address of the source site.
+	 * @param array  $renamed Files renamed on the target: old name => new name.
+	 * @return string
+	 */
+	private static function move_font_urls( $content, $from, array $renamed = array() ) {
+		$to = untrailingslashit( (string) wp_get_font_dir()['baseurl'] );
+		if ( '' === $from || $from === $to ) {
+			return (string) $content;
+		}
+		$pairs = array( $from . '/' => $to . '/' );
+		foreach ( $renamed as $old => $new ) {
+			$pairs[ $from . '/' . $old ] = $to . '/' . $new;
+		}
+		foreach ( $pairs as $old => $new ) {
+			$pairs[ str_replace( '/', '\\/', $old ) ] = str_replace( '/', '\\/', $new );
+		}
+
+		return strtr( (string) $content, $pairs );
+	}
+
+	/**
+	 * Copies a font file of the source site to the fonts folder of the current (target) site,
+	 * unless both share the folder or it is already there. A different file with the same name
+	 * gets a new one.
+	 *
+	 * @param string $file    Name of the file, relative to the fonts folder.
+	 * @param string $from    Fonts folder of the source site.
+	 * @param bool   $created Set to whether the file was written here (it was not before).
+	 * @return string Name of the file here, '' when it could not be copied.
+	 */
+	private static function copy_font_file( $file, $from, &$created = false ) {
+		$created = false;
+		$file = (string) $file;
+		$dir  = untrailingslashit( (string) wp_font_dir()['basedir'] );
+		if ( '' === $file || 0 !== validate_file( $file ) ) {
+			return '';
+		}
+		if ( $dir === $from ) {
+			return $file;
+		}
+		$origin = $from . '/' . $file;
+		if ( ! is_file( $origin ) ) {
+			// Nothing to copy: the face keeps pointing to the name it had.
+			return $file;
+		}
+		$destination = $dir . '/' . $file;
+		if ( is_file( $destination ) ) {
+			if ( md5_file( $destination ) === md5_file( $origin ) ) {
+				return $file;
+			}
+			$file        = wp_unique_filename( dirname( $destination ), basename( $file ) );
+			$destination = dirname( $destination ) . '/' . $file;
+			$file        = ltrim( substr( $destination, strlen( $dir ) ), '/' );
+		}
+		wp_mkdir_p( dirname( $destination ) );
+		$created = copy( $origin, $destination );
+
+		return $created ? $file : '';
+	}
+
+	/**
+	 * Writes on the current (target) site the block theme settings read from the source site:
+	 * menus first, so the templates find them.
+	 *
+	 * @param array $data   Settings read from the source site.
+	 * @param int   $source Source site.
+	 * @param int   $target Target site.
+	 * @return bool Whether everything was written.
+	 */
+	private function write_blocks( array $data, $source, $target ) {
+		$ok                 = true;
+		$menus              = array();
+		$order              = array( 'menu', 'font', 'template', 'styles' );
+		$this->font_files   = array();
+		$this->font_renamed = array();
+		usort(
+			$data['posts'],
+			function ( $a, $b ) use ( $order ) {
+				return array_search( $a['kind'], $order, true ) - array_search( $b['kind'], $order, true );
+			}
+		);
+
+		foreach ( $data['posts'] as $entry ) {
+			$existing = self::block_post_here( $entry, $data['theme'] );
+			if ( 'menu' === $entry['kind'] || 'template' === $entry['kind'] ) {
+				$entry['content'] = $this->map_block_content( $entry['content'], $data, $menus, $source, $target );
+				// Images, covers, galleries, files, videos and backgrounds: their equivalents here,
+				// as a duplicate maps them, so the copy never shows an attachment of another site.
+				$entry['content'] = APG_Multisite_Cloner::map_content_media( $entry['content'], $source, $target );
+			} elseif ( 'styles' === $entry['kind'] ) {
+				// The fonts are written first: a file renamed here is named so in the styles too.
+				$entry['content'] = self::move_font_urls( $entry['content'], $data['fonts_url'], $this->font_renamed );
+				$entry['content'] = APG_Multisite_Media_Mapper::map_background_images( $entry['content'], $source, $target );
+			}
+
+			if ( 'font' === $entry['kind'] ) {
+				$id = $this->write_font( $entry, $existing, $data );
+			} else {
+				$id = self::put_block_post( $entry, $existing );
+			}
+
+			if ( ! $id ) {
+				$ok = false;
+				/* translators: %s: type of post (wp_template, wp_navigation…). */
+				$this->log_block_failure( $source, $target, $entry['slug'], sprintf( __( 'This %s could not be written on the target site.', 'apg-multisite-suite' ), $entry['type'] ) );
+			} elseif ( 'menu' === $entry['kind'] ) {
+				$menus[ (int) $entry['id'] ] = $id;
+			}
+		}
+
+		self::clean_block_caches();
+
+		return $ok;
+	}
+
+	/**
+	 * Writes a font family and its faces, with their files, on the current (target) site. Faces of
+	 * the target that the source does not have are kept.
+	 *
+	 * @param array        $entry    Family read from the source site, with its faces.
+	 * @param WP_Post|null $existing Family it replaces, null to create one.
+	 * @param array        $data     Settings read from the source site.
+	 * @return int Family ID, 0 when something could not be written.
+	 */
+	private function write_font( array $entry, $existing, array $data ) {
+		$id = self::put_block_post( $entry, $existing );
+		if ( ! $id ) {
+			return 0;
+		}
+
+		$here = array();
+		foreach ( self::block_posts( 'wp_font_face', '', '', $id ) as $face ) {
+			$here[ self::font_face_key( $face->post_content ) ] = $face;
+		}
+
+		$ok = true;
+		foreach ( $entry['faces'] as $face ) {
+			$files   = isset( $face['meta']['_wp_font_face_file'] ) ? (array) $face['meta']['_wp_font_face_file'] : array();
+			$renamed = array();
+			foreach ( $files as $index => $file ) {
+				$created = false;
+				$copied  = self::copy_font_file( $file, $data['fonts_path'], $created );
+				if ( '' === $copied ) {
+					$ok = false;
+					continue 2;
+				}
+				if ( $created ) {
+					$this->font_files[] = $copied;
+				}
+				if ( $copied !== $file ) {
+					$this->font_renamed[ $file ] = $copied;
+				}
+				$renamed[ $file ] = $copied;
+				$files[ $index ]  = $copied;
+			}
+			if ( $files ) {
+				$face['meta']['_wp_font_face_file'] = $files;
+			}
+			$face['content'] = self::move_font_urls( $face['content'], $data['fonts_url'], $renamed );
+			$key             = self::font_face_key( $face['content'] );
+			$ok              = self::put_block_post( $face, isset( $here[ $key ] ) ? $here[ $key ] : null, $id ) && $ok;
+		}
+
+		return $ok ? $id : 0;
+	}
+
+	/**
+	 * Gives the current (target) site back the block theme settings it had before a copy.
+	 *
+	 * @param array $before What it had, from snapshot_blocks().
+	 * @return bool Whether everything is as it was.
+	 */
+	private function restore_blocks( array $before ) {
+		$ok    = true;
+		$theme = isset( $before['theme'] ) ? (string) $before['theme'] : '';
+
+		foreach ( isset( $before['posts'] ) ? (array) $before['posts'] : array() as $kept ) {
+			$now = self::block_post_here( $kept, $theme );
+			if ( empty( $kept['existed'] ) ) {
+				// The copy created it: it goes.
+				if ( null !== $now ) {
+					$ok = self::delete_block_post( $now->ID ) && $ok;
+				}
+				continue;
+			}
+
+			$id = self::put_block_post( $kept['post'], $now );
+			if ( ! $id ) {
+				$ok = false;
+				continue;
+			}
+			if ( 'font' === $kept['kind'] ) {
+				$faces = array();
+				foreach ( isset( $kept['faces'] ) ? (array) $kept['faces'] : array() as $face ) {
+					$faces[ (int) $face['id'] ] = $face;
+				}
+				foreach ( self::block_posts( 'wp_font_face', '', '', $id ) as $face ) {
+					if ( ! isset( $faces[ (int) $face->ID ] ) ) {
+						$ok = self::delete_block_post( $face->ID ) && $ok;
+					}
+				}
+				foreach ( $faces as $face_id => $face ) {
+					$current = get_post( $face_id );
+					$ok      = self::put_block_post( $face, $current instanceof WP_Post && 'wp_font_face' === $current->post_type ? $current : null, $id ) && $ok;
+				}
+			}
+		}
+
+		if ( ! empty( $before['files'] ) ) {
+			$ok = self::delete_font_files( (array) $before['files'] ) && $ok;
+		}
+
+		self::clean_block_caches();
+
+		return $ok;
+	}
+
+	/**
+	 * Deletes from the fonts folder of the current (target) site the files a copy put there, once
+	 * the copy is undone: those no font face of the site names any more.
+	 *
+	 * @param string[] $files Names of the files, relative to the fonts folder.
+	 * @return bool Whether they are gone.
+	 */
+	private static function delete_font_files( array $files ) {
+		$used = array();
+		foreach ( self::block_posts( 'wp_font_face' ) as $face ) {
+			foreach ( (array) get_post_meta( $face->ID, '_wp_font_face_file' ) as $file ) {
+				$used[] = (string) $file;
+			}
+		}
+
+		$ok  = true;
+		$dir = untrailingslashit( (string) wp_get_font_dir()['basedir'] );
+		foreach ( $files as $file ) {
+			$file = (string) $file;
+			if ( '' === $file || 0 !== validate_file( $file ) || in_array( $file, $used, true ) ) {
+				continue;
+			}
+			$path = $dir . '/' . $file;
+			if ( is_file( $path ) ) {
+				wp_delete_file( $path );
+				$ok = ! is_file( $path ) && $ok;
+			}
+		}
+
+		return $ok;
+	}
+
+	/**
+	 * Forgets what WordPress keeps of the theme.json data of the current site, so the copied
+	 * styles and fonts show at once.
+	 */
+	private static function clean_block_caches() {
+		if ( function_exists( 'wp_clean_theme_json_cache' ) ) {
+			wp_clean_theme_json_cache();
+		}
+		if ( class_exists( 'WP_Theme_JSON_Resolver' ) ) {
+			WP_Theme_JSON_Resolver::clean_cached_data();
+		}
+	}
+
+	/**
+	 * Lines of a simulation about the block theme settings.
+	 *
+	 * @param array $data   Settings read from the source site.
+	 * @param int   $target Target site.
+	 * @return string[]
+	 */
+	private function describe_blocks( array $data, $target ) {
+		$names = array(
+			'menu'     => array(),
+			'template' => array(),
+			'styles'   => array(),
+			'font'     => array(),
+		);
+		switch_to_blog( (int) $target );
+		foreach ( $data['posts'] as $entry ) {
+			$here = self::block_post_here( $entry, $data['theme'] );
+			if ( null === $here || $here->post_content !== $entry['content'] || 'font' === $entry['kind'] ) {
+				$names[ $entry['kind'] ][] = '' !== (string) $entry['title'] ? $entry['title'] : $entry['slug'];
+			}
+		}
+		restore_current_blog();
+
+		$parts = array();
+		if ( $names['menu'] ) {
+			/* translators: %s: names of the menus. */
+			$parts[] = sprintf( __( 'Navigation menus that would be replaced or created: %s.', 'apg-multisite-suite' ), implode( ', ', $names['menu'] ) );
+		}
+		if ( $names['template'] ) {
+			/* translators: %s: names of the templates. */
+			$parts[] = sprintf( __( 'Templates and template parts that would be replaced or created: %s.', 'apg-multisite-suite' ), implode( ', ', $names['template'] ) );
+		}
+		if ( $names['styles'] ) {
+			$parts[] = __( 'The global styles would change.', 'apg-multisite-suite' );
+		}
+		if ( $names['font'] ) {
+			/* translators: %s: names of the font families. */
+			$parts[] = sprintf( __( 'Font families that would be copied: %s.', 'apg-multisite-suite' ), implode( ', ', $names['font'] ) );
+		}
+		if ( ! $data['posts'] ) {
+			$parts[] = __( 'The source site has no navigation menus, templates, global styles or fonts of its own to copy.', 'apg-multisite-suite' );
+		}
+
+		return $parts;
 	}
 
 }

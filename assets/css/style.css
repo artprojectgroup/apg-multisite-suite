@@ -176,6 +176,25 @@ table.apg-multisite-table input[type=number] {
     vertical-align: top;
 }
 
+/* A widefat table inside a row of the settings (the role on each site): the .form-table rules
+   for th and td (20px 10px 20px 0, 200px wide) win over the widefat ones and leave the text
+   stuck to the border. Back to the padding of a native list table. */
+.apg-multisite .form-table table.widefat {
+    max-width: 960px;
+}
+
+.apg-multisite .form-table table.widefat th,
+.apg-multisite .form-table table.widefat td {
+    width: auto;
+    padding: 8px 12px;
+    vertical-align: middle;
+}
+
+.apg-multisite .form-table table.widefat thead th {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
 .apg-multisite-pill {
     display: inline-flex;
     align-items: center;

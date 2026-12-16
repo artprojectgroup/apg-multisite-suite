@@ -142,6 +142,7 @@
 		return settings;
 	}
 
+
 	function enhance( $fields ) {
 		var init = $.fn.selectWoo || $.fn.select2;
 

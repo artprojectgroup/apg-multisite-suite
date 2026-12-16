@@ -57,7 +57,8 @@ final class APG_Multisite_Builders {
 	 *     @type string[] $media_keys  Keys whose value is an attachment ID (also "123:full",
 	 *                                 "URL#123", "1,2,3" or a list).
 	 *     @type string[] $post_keys   Keys whose value is the ID of a post (template, global
-	 *                                 element, form): its translation, or the same ID.
+	 *                                 element, form): its translation, or the same ID. In
+	 *                                 shortcodes, "tag.attribute" names the attribute of one tag.
 	 *     @type string[] $term_keys   Keys whose value is the ID of a term.
 	 *     @type bool     $media_pairs Whether {id, url} objects are images.
 	 *     @type string[] $caches      Custom fields the builder generates: never copied.
@@ -541,10 +542,32 @@ final class APG_Multisite_Builders {
 	 */
 
 	/**
+	 * Attributes with text of the blocks of WordPress that render on the server: their text is
+	 * not in the HTML of the post, so it is only translated from here. Block => keys.
+	 */
+	const CORE_BLOCK_TEXTS = array(
+		'core/navigation-link'              => array( 'label', 'title', 'description' ),
+		'core/navigation-submenu'           => array( 'label', 'title', 'description' ),
+		'core/home-link'                    => array( 'label' ),
+		'core/search'                       => array( 'label', 'buttonText', 'placeholder' ),
+		'core/read-more'                    => array( 'content' ),
+		'core/post-excerpt'                 => array( 'moreText' ),
+		'core/query-pagination-next'        => array( 'label' ),
+		'core/query-pagination-previous'    => array( 'label' ),
+		'core/comments-pagination-next'     => array( 'label' ),
+		'core/comments-pagination-previous' => array( 'label' ),
+		'core/post-navigation-link'         => array( 'label' ),
+		'core/post-terms'                   => array( 'prefix', 'suffix' ),
+		'core/social-link'                  => array( 'label' ),
+		'core/post-author'                  => array( 'byline' ),
+	);
+
+	/**
 	 * How the texts of the attributes of the blocks are told apart: the keys blocks use for
 	 * text, and any other string that reads like a sentence. The blocks of WordPress keep their
-	 * texts in their HTML, which is translated with the content, so their attributes are not read;
-	 * an attribute whose text is also in the HTML of its block is left to the HTML too.
+	 * texts in their HTML, which is translated with the content, so only the attributes listed in
+	 * CORE_BLOCK_TEXTS are read for them (the dynamic blocks, which have no HTML); an attribute
+	 * whose text is also in the HTML of its block is left to the HTML too.
 	 *
 	 * @return array Definition, as add() takes it.
 	 */
@@ -558,15 +581,17 @@ final class APG_Multisite_Builders {
 			'guess'      => true,
 			'under'      => '',
 			'text_match' => '',
+			'core'       => self::CORE_BLOCK_TEXTS,
 		);
 
 		/**
 		 * Filters how the texts of the attributes of blocks are told apart.
 		 *
 		 * @since 1.3.0
+		 * @since 2.2.0 core: the blocks of WordPress whose attributes are text, block => keys.
 		 *
 		 * @param array $rules text_keys (always text), skip (regular expression of keys never
-		 *                     text) and guess (whether other sentences count).
+		 *                     text), guess (whether other sentences count) and core.
 		 */
 		return (array) apply_filters( 'apg_multisite_mt_block_rules', $rules );
 	}
@@ -587,15 +612,23 @@ final class APG_Multisite_Builders {
 			foreach ( $blocks as $index => $block ) {
 				$path = array_merge( $trail, array( $index ) );
 				$name = isset( $block['blockName'] ) ? (string) $block['blockName'] : '';
-				if ( '' !== $name && 0 !== strpos( $name, 'core/' ) && ! empty( $block['attrs'] ) ) {
+				// The blocks of WordPress: only the keys known to be text (CORE_BLOCK_TEXTS).
+				$core = 0 === strpos( $name, 'core/' ) ? ( isset( $rules['core'][ $name ] ) ? (array) $rules['core'][ $name ] : null ) : false;
+				if ( '' !== $name && null !== $core && ! empty( $block['attrs'] ) ) {
 					$html = isset( $block['innerHTML'] ) ? (string) $block['innerHTML'] : '';
 					self::walk(
 						$block['attrs'],
-						function ( $value, $key, $attr_path ) use ( $rules, $html, $path, &$texts, $name ) {
-							// Divi 5: the texts are the values of innerContent, by device and state.
-							$divi = 0 === strpos( $name, 'divi/' ) && in_array( 'innerContent', array_map( 'strval', $attr_path ), true );
-							if ( ! is_string( $value ) || ( ! $divi && ! self::is_text( $rules, $key, $value, $attr_path ) ) || ( $divi && ! self::reads_like_text( $value, true ) ) ) {
-								return null;
+						function ( $value, $key, $attr_path ) use ( $rules, $html, $path, &$texts, $name, $core ) {
+							if ( false !== $core ) {
+								if ( ! is_string( $value ) || 1 !== count( $attr_path ) || ! in_array( $key, $core, true ) || ! self::reads_like_text( $value, true ) ) {
+									return null;
+								}
+							} else {
+								// Divi 5: the texts are the values of innerContent, by device and state.
+								$divi = 0 === strpos( $name, 'divi/' ) && in_array( 'innerContent', array_map( 'strval', $attr_path ), true );
+								if ( ! is_string( $value ) || ( ! $divi && ! self::is_text( $rules, $key, $value, $attr_path ) ) || ( $divi && ! self::reads_like_text( $value, true ) ) ) {
+									return null;
+								}
 							}
 							// The same text in the HTML of the block (blocks that keep it twice): the
 							// attribute is translated and that text of the HTML gets the same words, so
@@ -637,7 +670,13 @@ final class APG_Multisite_Builders {
 				continue;
 			}
 			$attr_path = array_merge( array( 'attrs' ), (array) $where[1] );
-			$blocks    = self::set( $blocks, array_merge( (array) $where[0], $attr_path ), $translation );
+			// The spaces around the original stay: a prefix or a suffix (post-terms) needs them,
+			// and the engine translates the text without them.
+			$original = self::get( $blocks, array_merge( (array) $where[0], $attr_path ) );
+			if ( is_string( $original ) && is_string( $translation ) && preg_match( '/^(\s*).*?(\s*)$/su', $original, $spaces ) ) {
+				$translation = $spaces[1] . trim( $translation ) . $spaces[2];
+			}
+			$blocks = self::set( $blocks, array_merge( (array) $where[0], $attr_path ), $translation );
 			if ( isset( $where[2] ) && (int) $where[2] >= 0 ) {
 				$block = self::get( $blocks, (array) $where[0] );
 				if ( is_array( $block ) ) {
@@ -1155,7 +1194,8 @@ final class APG_Multisite_Builders {
 						'post'  => $builder['post_keys'],
 						'term'  => $builder['term_keys'],
 					) as $kind => $keys ) {
-						if ( in_array( $name, (array) $keys, true ) ) {
+						// "tag.attribute": that attribute of that shortcode only.
+						if ( in_array( $name, (array) $keys, true ) || in_array( $tag['tag'] . '.' . $name, (array) $keys, true ) ) {
 							$raw = str_replace( $name . '="' . $value . '"', $name . '="' . self::map_value( $value, $kind, (int) $source_blog, (int) $target_blog ) . '"', $raw );
 						}
 					}
@@ -1205,7 +1245,7 @@ final class APG_Multisite_Builders {
 		$source_blog = (int) $source_blog;
 		$target_blog = (int) $target_blog;
 
-		return (string) preg_replace_callback(
+		$content = (string) preg_replace_callback(
 			'/<!-- wp:(block|navigation|navigation-link|navigation-submenu) (\{.*?\}) (\/)?-->/s',
 			function ( $found ) use ( $source_blog, $target_blog ) {
 				$attributes = json_decode( $found[2], true );
@@ -1239,6 +1279,328 @@ final class APG_Multisite_Builders {
 			},
 			$content
 		);
+
+		// The other IDs of the blocks (queries, page lists, WooCommerce); the links of the menus
+		// are done above, with their addresses.
+		return self::map_block_ids(
+			$content,
+			function ( $kind, $id ) use ( $source_blog, $target_blog ) {
+				return self::clone_target_id( $kind, $id, $source_blog, $target_blog );
+			},
+			array( 'skip' => array( 'core/navigation-link', 'core/navigation-submenu' ) )
+		);
+	}
+
+	/**
+	 * The translation of a post or a term on the target site of a clone, or 0. A term without
+	 * one is cloned there (linked), as the terms of the post are: a query or a product block
+	 * keeps showing the same category.
+	 *
+	 * @param string $kind        post|term.
+	 * @param int    $id          ID on the source site.
+	 * @param int    $source_blog Source site.
+	 * @param int    $target_blog Target site (the current one).
+	 * @return int
+	 */
+	private static function clone_target_id( $kind, $id, $source_blog, $target_blog ) {
+		$mapped = (int) APG_Multisite_Translations::get_translation( $source_blog, $kind, (int) $id, $target_blog );
+		if ( $mapped || 'term' !== $kind ) {
+			return $mapped;
+		}
+		switch_to_blog( $source_blog );
+		$term = get_term( (int) $id );
+		restore_current_blog();
+		if ( ! $term instanceof WP_Term || ! taxonomy_exists( $term->taxonomy ) ) {
+			return 0;
+		}
+		$clone = APG_Multisite_Cloner::clone_term( $source_blog, (int) $id, $term->taxonomy, $target_blog );
+
+		return is_wp_error( $clone ) ? 0 : (int) $clone;
+	}
+
+	/**
+	 * Comments of the blocks that have attributes: namespace (with its slash), name, attributes
+	 * and the slash of a void block. Serialized attributes never hold "-->".
+	 */
+	const BLOCK_COMMENT = '/<!--\s+wp:([a-z][a-z0-9_-]*\/)?([a-z][a-z0-9_-]*)\s+(\{.*?\})\s+(\/)?-->/s';
+
+	/**
+	 * IDs in the attributes of blocks: block => attribute (a path, with dots) => what it holds:
+	 * post or term (an ID or a list of them), link (the ID of a link of a menu, a post or a term
+	 * as its "kind" says), tax_query (taxonomy => term IDs, or include/exclude => taxonomy =>
+	 * term IDs, as the Query block keeps them since WordPress 7.0) or objects:<key>:<kind> (a
+	 * list of objects with the ID in that key).
+	 */
+	const BLOCK_IDS = array(
+		'core/navigation-link'              => array( 'id' => 'link' ),
+		'core/navigation-submenu'           => array( 'id' => 'link' ),
+		'core/page-list'                    => array( 'parentPageID' => 'post' ),
+		'core/query'                        => array(
+			'query.exclude'  => 'post',
+			'query.parents'  => 'post',
+			'query.taxQuery' => 'tax_query',
+		),
+		'core/latest-posts'                 => array( 'categories' => 'objects:id:term' ),
+		'woocommerce/single-product'        => array( 'productId' => 'post' ),
+		'woocommerce/featured-product'      => array( 'productId' => 'post' ),
+		'woocommerce/reviews-by-product'    => array( 'productId' => 'post' ),
+		'woocommerce/handpicked-products'   => array( 'products' => 'post' ),
+		'woocommerce/product-category'      => array( 'categories' => 'term' ),
+		'woocommerce/product-best-sellers'  => array( 'categories' => 'term' ),
+		'woocommerce/product-new'           => array( 'categories' => 'term' ),
+		'woocommerce/product-on-sale'       => array( 'categories' => 'term' ),
+		'woocommerce/product-top-rated'     => array( 'categories' => 'term' ),
+		'woocommerce/product-tag'           => array( 'tags' => 'term' ),
+		'woocommerce/products-by-attribute' => array( 'attributes' => 'objects:id:term' ),
+		'woocommerce/featured-category'     => array( 'categoryId' => 'term' ),
+		'woocommerce/reviews-by-category'   => array( 'categoryIds' => 'term' ),
+		'woocommerce/product-collection'    => array(
+			'query.exclude'                       => 'post',
+			'query.parents'                       => 'post',
+			'query.taxQuery'                      => 'tax_query',
+			'query.woocommerceHandPickedProducts' => 'post',
+			'query.woocommerceAttributes'         => 'objects:termId:term',
+			'query.productReference'              => 'post',
+		),
+	);
+
+	/**
+	 * Keys that hold the ID of a post (or of an image) in any block, read when no rule of
+	 * BLOCK_IDS covers them; only whole numbers, as the editor writes IDs.
+	 */
+	const BLOCK_POST_KEYS = array( 'id', 'ref', 'mediaId', 'imageId', 'attachmentId', 'postId', 'pageId', 'featuredImageId' );
+
+	/**
+	 * Keys that hold lists of IDs of posts (or images) in any block.
+	 */
+	const BLOCK_POST_LISTS = array( 'ids', 'mediaIds' );
+
+	/**
+	 * Keys that hold the ID of a term in any block.
+	 */
+	const BLOCK_TERM_KEYS = array( 'termId', 'categoryId', 'tagId' );
+
+	/**
+	 * Maps the IDs in the attributes of the blocks of a content, comment by comment: only the
+	 * comments whose IDs change are written again, so the rest of the content keeps its bytes.
+	 * Shared by the clones (translations) and the merges of the stagings.
+	 *
+	 * @param string   $content Content.
+	 * @param callable $map     Receives kind (post|term) and ID; returns the ID on the target,
+	 *                          or 0 when there is none: a list leaves it out, a single ID stays.
+	 * @param array    $args    {
+	 *     Optional. How to map.
+	 *
+	 *     @type bool     $generic Whether the keys any block uses (BLOCK_POST_KEYS…) are mapped
+	 *                             too, besides the rules of BLOCK_IDS.
+	 *     @type string[] $skip    Blocks left as they are.
+	 *     @type callable $outside Receives each piece of the content between the comments and
+	 *                             returns it mapped.
+	 * }
+	 * @return string
+	 */
+	public static function map_block_ids( $content, callable $map, array $args = array() ) {
+		$args    = wp_parse_args(
+			$args,
+			array(
+				'generic' => false,
+				'skip'    => array(),
+				'outside' => null,
+			)
+		);
+		$outside = is_callable( $args['outside'] ) ? $args['outside'] : null;
+		if ( ! is_string( $content ) || ! preg_match_all( self::BLOCK_COMMENT, $content, $found, PREG_OFFSET_CAPTURE | PREG_SET_ORDER ) ) {
+			return $outside ? (string) call_user_func( $outside, (string) $content ) : $content;
+		}
+
+		$out = '';
+		$at  = 0;
+		foreach ( $found as $match ) {
+			$between = substr( $content, $at, $match[0][1] - $at );
+			$out    .= $outside ? (string) call_user_func( $outside, $between ) : $between;
+			$at      = $match[0][1] + strlen( $match[0][0] );
+
+			$name       = ( '' !== $match[1][0] ? $match[1][0] : 'core/' ) . $match[2][0];
+			$attributes = json_decode( $match[3][0], true );
+			if ( ! is_array( $attributes ) || in_array( $name, (array) $args['skip'], true ) ) {
+				$out .= $match[0][0];
+				continue;
+			}
+			$mapped = self::map_block_attrs( $name, $attributes, $map, (bool) $args['generic'] );
+			if ( $mapped === $attributes ) {
+				$out .= $match[0][0];
+				continue;
+			}
+			$void = isset( $match[4] ) && '/' === $match[4][0] ? '/' : '';
+			$out .= '<!-- wp:' . $match[1][0] . $match[2][0] . ' ' . ( $mapped ? serialize_block_attributes( $mapped ) . ' ' : '' ) . $void . '-->';
+		}
+		$tail = substr( $content, $at );
+
+		return $out . ( $outside ? (string) call_user_func( $outside, $tail ) : $tail );
+	}
+
+	/**
+	 * Rules of the IDs in the attributes of blocks.
+	 *
+	 * @return array As BLOCK_IDS.
+	 */
+	private static function block_id_rules() {
+		/**
+		 * Filters where the blocks keep IDs of posts and terms, mapped when a post is cloned or
+		 * translated and when a staging is merged.
+		 *
+		 * @since 2.2.0
+		 *
+		 * @param array $rules Block => attribute (path with dots) => post|term|link|tax_query|
+		 *                     objects:<key>:<post|term>.
+		 */
+		return (array) apply_filters( 'apg_multisite_block_id_rules', self::BLOCK_IDS );
+	}
+
+	/**
+	 * Maps the IDs in the attributes of a block.
+	 *
+	 * @param string   $name       Block, with its namespace.
+	 * @param array    $attributes Attributes.
+	 * @param callable $map        As in map_block_ids().
+	 * @param bool     $generic    Whether the keys any block uses are mapped too.
+	 * @return array
+	 */
+	public static function map_block_attrs( $name, array $attributes, callable $map, $generic = false ) {
+		$rules = self::block_id_rules();
+		$done  = array();
+		foreach ( isset( $rules[ $name ] ) ? (array) $rules[ $name ] : array() as $where => $what ) {
+			$path  = explode( '.', (string) $where );
+			$value = self::get( $attributes, $path );
+			if ( null === $value ) {
+				continue;
+			}
+			$done[] = (string) $where;
+			if ( 'link' === $what ) {
+				$kind = isset( $attributes['kind'] ) ? $attributes['kind'] : '';
+				if ( ! is_numeric( $value ) || ! in_array( $kind, array( 'post-type', 'taxonomy' ), true ) ) {
+					continue;
+				}
+				$id = (int) call_user_func( $map, 'taxonomy' === $kind ? 'term' : 'post', (int) $value );
+				if ( $id ) {
+					$attributes = self::set( $attributes, $path, is_string( $value ) ? (string) $id : $id );
+				} elseif ( 1 === count( $path ) ) {
+					// With an ID of another site, WordPress would look for it on this one.
+					unset( $attributes[ $path[0] ] );
+				}
+				continue;
+			}
+			$attributes = self::set( $attributes, $path, self::map_block_value( $value, (string) $what, $map ) );
+		}
+
+		if ( ! $generic ) {
+			return $attributes;
+		}
+
+		return self::walk(
+			$attributes,
+			function ( $value, $key, $path ) use ( $map, $done ) {
+				if ( ! is_int( $value ) || $value <= 0 ) {
+					return null;
+				}
+				$where = implode( '.', $path );
+				foreach ( $done as $rule ) {
+					if ( $where === $rule || 0 === strpos( $where, $rule . '.' ) ) {
+						return null;
+					}
+				}
+				$parent = count( $path ) > 1 ? (string) $path[ count( $path ) - 2 ] : '';
+				if ( in_array( $key, self::BLOCK_TERM_KEYS, true ) ) {
+					$kind = 'term';
+				} elseif ( in_array( $key, self::BLOCK_POST_KEYS, true ) || ( is_int( end( $path ) ) && in_array( $parent, self::BLOCK_POST_LISTS, true ) ) ) {
+					$kind = 'post';
+				} else {
+					return null;
+				}
+				$id = (int) call_user_func( $map, $kind, $value );
+				return $id ? $id : null;
+			}
+		);
+	}
+
+	/**
+	 * Maps a value of an attribute of a block that holds IDs.
+	 *
+	 * @param mixed    $value Value.
+	 * @param string   $what  post|term|tax_query|objects:<key>:<kind>.
+	 * @param callable $map   As in map_block_ids().
+	 * @return mixed
+	 */
+	private static function map_block_value( $value, $what, callable $map ) {
+		if ( 'tax_query' === $what ) {
+			if ( ! is_array( $value ) ) {
+				return $value;
+			}
+			$nested = ! array_diff( array_keys( $value ), array( 'include', 'exclude' ) );
+			foreach ( $value as $key => $terms ) {
+				if ( ! is_array( $terms ) ) {
+					continue;
+				}
+				if ( $nested ) {
+					foreach ( $terms as $taxonomy => $ids ) {
+						$value[ $key ][ $taxonomy ] = self::map_block_value( $ids, 'term', $map );
+					}
+				} else {
+					$value[ $key ] = self::map_block_value( $terms, 'term', $map );
+				}
+			}
+			return $value;
+		}
+
+		if ( 0 === strpos( $what, 'objects:' ) ) {
+			$parts = explode( ':', $what );
+			if ( 3 !== count( $parts ) || ! is_array( $value ) ) {
+				return $value;
+			}
+			$list = array_keys( $value ) === range( 0, count( $value ) - 1 );
+			foreach ( $value as $index => $item ) {
+				if ( ! is_array( $item ) || ! isset( $item[ $parts[1] ] ) || ! is_numeric( $item[ $parts[1] ] ) ) {
+					continue;
+				}
+				$id = (int) call_user_func( $map, $parts[2], (int) $item[ $parts[1] ] );
+				if ( $id ) {
+					$value[ $index ][ $parts[1] ] = is_string( $item[ $parts[1] ] ) ? (string) $id : $id;
+				} else {
+					unset( $value[ $index ] );
+				}
+			}
+			return $list ? array_values( $value ) : $value;
+		}
+
+		if ( is_array( $value ) ) {
+			$list = array_keys( $value ) === range( 0, count( $value ) - 1 );
+			foreach ( $value as $index => $item ) {
+				if ( ! is_numeric( $item ) ) {
+					continue;
+				}
+				$id = (int) call_user_func( $map, $what, (int) $item );
+				if ( $id ) {
+					$value[ $index ] = is_string( $item ) ? (string) $id : $id;
+				} else {
+					// An ID of another site would point to something else on this one.
+					unset( $value[ $index ] );
+				}
+			}
+			return $list ? array_values( $value ) : $value;
+		}
+
+		if ( is_numeric( $value ) && (int) $value > 0 ) {
+			$id = (int) call_user_func( $map, $what, (int) $value );
+			if ( $id ) {
+				return is_string( $value ) ? (string) $id : $id;
+			}
+		}
+		// A comma-separated list ("1,2,3").
+		if ( is_string( $value ) && preg_match( '/^\d+(\s*,\s*\d+)+$/', $value ) ) {
+			return implode( ',', array_filter( array_map( 'strval', self::map_block_value( array_map( 'intval', explode( ',', $value ) ), $what, $map ) ) ) );
+		}
+
+		return $value;
 	}
 
 	/**

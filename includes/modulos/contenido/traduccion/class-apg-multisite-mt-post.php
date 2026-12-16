@@ -51,6 +51,22 @@ final class APG_Multisite_MT_Post {
 		'_seopress_titles_desc',
 		'_aioseo_title',
 		'_aioseo_description',
+		'_aioseo_og_title',
+		'_aioseo_og_description',
+		'_aioseo_twitter_title',
+		'_aioseo_twitter_description',
+	);
+
+	/**
+	 * AIOSEO shows its own table, not these metas: meta => column of {prefix}aioseo_posts.
+	 */
+	const AIOSEO_COLUMNS = array(
+		'_aioseo_title'               => 'title',
+		'_aioseo_description'         => 'description',
+		'_aioseo_og_title'            => 'og_title',
+		'_aioseo_og_description'      => 'og_description',
+		'_aioseo_twitter_title'       => 'twitter_title',
+		'_aioseo_twitter_description' => 'twitter_description',
 	);
 
 	/**
@@ -576,11 +592,13 @@ final class APG_Multisite_MT_Post {
 			}
 		}
 
-		// The slug follows the translated title while it is still the one of the original.
+		// The slug follows the translated title while it is still the one of the original. Not in
+		// the types nobody visits, nor in templates, template parts, menus and patterns: the
+		// theme and the blocks find them by their slug.
 		switch_to_blog( $source_blog );
 		$source_slug = (string) get_post_field( 'post_name', $source_id );
 		restore_current_blog();
-		if ( isset( $translated['post_title'] ) && ( '' === $post->post_name || $post->post_name === $source_slug || 0 === strpos( $post->post_name, $source_slug . '-' ) ) ) {
+		if ( isset( $translated['post_title'] ) && self::slug_follows_title( $post->post_type ) && ( '' === $post->post_name || $post->post_name === $source_slug || 0 === strpos( $post->post_name, $source_slug . '-' ) ) ) {
 			$slug = sanitize_title( $translated['post_title'] );
 			if ( '' !== $slug ) {
 				$update['post_name'] = wp_unique_post_slug( $slug, $post->ID, 'publish' === $post->post_status ? 'publish' : 'draft', $post->post_type, $post->post_parent );
@@ -606,6 +624,7 @@ final class APG_Multisite_MT_Post {
 		if ( $names || $options ) {
 			self::apply_attributes( $post->ID, $names, $options );
 		}
+		self::apply_aioseo( $post->ID, $translated );
 
 		/**
 		 * Fires to write back the translated texts a page builder added in
@@ -628,6 +647,61 @@ final class APG_Multisite_MT_Post {
 				'hash'     => self::hash( $post->ID ),
 			)
 		);
+	}
+
+	/**
+	 * Writes the translated AIOSEO texts in its table, which is what AIOSEO prints: it only moves
+	 * the metas to the table with WPML.
+	 *
+	 * @param int   $post_id    Post, on the current site.
+	 * @param array $translated Key => translation.
+	 */
+	private static function apply_aioseo( $post_id, array $translated ) {
+		global $wpdb;
+
+		$data = array();
+		foreach ( self::AIOSEO_COLUMNS as $meta => $column ) {
+			if ( isset( $translated[ 'meta:' . $meta ] ) ) {
+				$data[ $column ] = (string) $translated[ 'meta:' . $meta ];
+			}
+		}
+		$table = $wpdb->prefix . 'aioseo_posts';
+		if ( ! $data || $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- AIOSEO's own table.
+			return;
+		}
+		$columns = (array) $wpdb->get_col( "SHOW COLUMNS FROM `{$table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Fixed table name.
+		$data    = array_intersect_key( $data, array_flip( $columns ) );
+		if ( ! $data ) {
+			return;
+		}
+		$data['updated'] = current_time( 'mysql', true );
+		$data            = array_intersect_key( $data, array_flip( $columns ) );
+		$exists          = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM `{$table}` WHERE post_id = %d", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Fixed table name.
+		if ( $exists ) {
+			$wpdb->update( $table, $data, array( 'id' => $exists ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- AIOSEO's own table.
+		} else {
+			$data['post_id'] = (int) $post_id;
+			if ( in_array( 'created', $columns, true ) ) {
+				$data['created'] = $data['updated'] ?? current_time( 'mysql', true );
+			}
+			$wpdb->insert( $table, $data ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- AIOSEO's own table.
+		}
+		wp_cache_delete( 'aioseo_post_' . (int) $post_id, 'aioseo' );
+	}
+
+	/**
+	 * Types whose slug is how the theme or the blocks find them: it never follows the title.
+	 */
+	const FIXED_SLUG_TYPES = array( 'wp_template', 'wp_template_part', 'wp_navigation', 'wp_block' );
+
+	/**
+	 * Whether the slug of a translation of a type follows its translated title.
+	 *
+	 * @param string $post_type Post type.
+	 * @return bool
+	 */
+	private static function slug_follows_title( $post_type ) {
+		return ! in_array( $post_type, self::FIXED_SLUG_TYPES, true ) && post_type_exists( $post_type ) && is_post_type_viewable( $post_type );
 	}
 
 	/**
@@ -740,7 +814,9 @@ final class APG_Multisite_MT_Post {
 				'name'        => $done['name'],
 				'description' => $done['description'],
 			);
-			if ( $term->slug === $source_term->slug ) {
+			// The terms of the global attributes of WooCommerce (pa_*) keep their slug: the
+			// variations and their default attributes point to the terms by it.
+			if ( $term->slug === $source_term->slug && 0 !== strpos( $term->taxonomy, 'pa_' ) ) {
 				$args['slug'] = sanitize_title( $done['name'] );
 			}
 			$result = wp_update_term( $term->term_id, $term->taxonomy, wp_slash( $args ) );
@@ -797,6 +873,33 @@ final class APG_Multisite_MT_Post {
 			update_post_meta( $attachment_id, self::META, array( 'date' => current_time( 'mysql', true ) ) );
 		}
 
+		self::queue_references( $post, $source_blog );
+
 		return true;
+	}
+
+	/**
+	 * Queues the translation of the synced patterns and navigation menus a translation shows,
+	 * cloned with it by reference (APG_Multisite_Builders::clone_block_refs()): they are
+	 * translated with the content that uses them, even when their type is not one the network
+	 * translates. Those already translated by machine are left to their own updates.
+	 *
+	 * @param WP_Post $post        Translation, on the current site.
+	 * @param int     $source_blog Site of the original.
+	 */
+	private static function queue_references( WP_Post $post, $source_blog ) {
+		if ( ! preg_match_all( '/<!--\s+wp:(?:block|navigation)\s+\{[^}]*?"ref":(\d+)/', (string) $post->post_content, $found ) ) {
+			return;
+		}
+		$target_blog = get_current_blog_id();
+		foreach ( array_unique( array_map( 'intval', $found[1] ) ) as $ref ) {
+			if ( $ref === (int) $post->ID || ! in_array( get_post_type( $ref ), array( 'wp_block', 'wp_navigation' ), true ) || get_post_meta( $ref, self::META, true ) ) {
+				continue;
+			}
+			$original = (int) APG_Multisite_Translations::get_translation( $target_blog, 'post', $ref, (int) $source_blog );
+			if ( $original ) {
+				APG_Multisite_MT_Queue::add( 'post', (int) $source_blog, $original, $target_blog, $ref );
+			}
+		}
 	}
 }

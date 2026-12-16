@@ -72,4 +72,80 @@
 			return null;
 		}
 	} );
+
+	if ( ! l10n.nav ) {
+		return;
+	}
+
+	// The same switcher inside the Navigation block of block themes. Empty values follow the
+	// settings of the menus.
+	var nav = l10n.nav;
+
+	blocks.registerBlockType( nav.name, {
+		apiVersion: 3,
+		title: nav.title,
+		description: nav.description,
+		icon: 'translation',
+		category: 'design',
+		parent: [ 'core/navigation' ],
+		keywords: [ 'language', 'translation', 'idioma', 'wpml', 'menu' ],
+		usesContext: [ 'textColor', 'customTextColor', 'backgroundColor', 'customBackgroundColor', 'overlayTextColor', 'customOverlayTextColor', 'overlayBackgroundColor', 'customOverlayBackgroundColor', 'fontSize', 'customFontSize', 'showSubmenuIcon', 'submenuVisibility', 'openSubmenusOnClick', 'style', 'maxNestingLevel' ],
+		supports: {
+			html: false,
+			reusable: false
+		},
+		attributes: {
+			layout: { type: 'string', enum: [ '', 'dropdown', 'inline' ], default: '' },
+			flags: { type: 'string', enum: [ '', 'yes', 'no' ], default: '' },
+			names: { type: 'string', default: '' }
+		},
+		edit: function ( props ) {
+			var attributes = props.attributes;
+
+			return el(
+				'div',
+				blockEditor.useBlockProps(),
+				el(
+					blockEditor.InspectorControls,
+					null,
+					el(
+						components.PanelBody,
+						{ title: l10n.settings },
+						el( components.SelectControl, {
+							label: l10n.style,
+							value: attributes.layout,
+							options: nav.layouts,
+							onChange: function ( value ) {
+								props.setAttributes( { layout: value } );
+							}
+						} ),
+						el( components.SelectControl, {
+							label: l10n.flags,
+							value: attributes.flags,
+							options: nav.flagChoices,
+							onChange: function ( value ) {
+								props.setAttributes( { flags: value } );
+							}
+						} ),
+						el( components.SelectControl, {
+							label: l10n.names,
+							value: attributes.names,
+							options: nav.nameChoices,
+							onChange: function ( value ) {
+								props.setAttributes( { names: value } );
+							}
+						} )
+					)
+				),
+				el(
+					components.Disabled,
+					null,
+					el( ServerSideRender, { block: nav.name, attributes: attributes } )
+				)
+			);
+		},
+		save: function () {
+			return null;
+		}
+	} );
 }( window.wp.blocks, window.wp.element, window.wp.components, window.wp.blockEditor, window.wp.serverSideRender, window.apg_multisite_bloque ) );

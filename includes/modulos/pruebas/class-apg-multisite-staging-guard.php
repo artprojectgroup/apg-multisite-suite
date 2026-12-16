@@ -638,7 +638,47 @@ class APG_Multisite_Staging_Guard {
 	 * @return string
 	 */
 	private static function mark_title( $title ) {
-		return self::MARK . ' ' . self::unmark_title( $title );
+		return self::mark() . ' ' . self::unmark_title( $title );
+	}
+
+	/**
+	 * The mark of a test environment, translated. MARK is the English one, the source string.
+	 *
+	 * @param string $locale Locale to translate it to; empty for the current one.
+	 * @return string
+	 */
+	public static function mark( $locale = '' ) {
+		$switched = '' !== $locale && determine_locale() !== $locale && switch_to_locale( $locale );
+		/* translators: Mark at the start of the name of a test environment, as in "[Test] Shop". Keep the brackets. */
+		$mark = __( '[Test]', 'apg-multisite-suite' );
+		if ( $switched ) {
+			restore_previous_locale();
+		}
+		return '' !== trim( $mark ) ? $mark : self::MARK;
+	}
+
+	/**
+	 * The mark in the language of a site.
+	 *
+	 * @param int $blog_id Site.
+	 * @return string
+	 */
+	public static function mark_for_site( $blog_id ) {
+		$locale = (string) get_blog_option( (int) $blog_id, 'WPLANG' );
+		return self::mark( '' !== $locale ? $locale : 'en_US' );
+	}
+
+	/**
+	 * Every mark a title can start with: English, the one before 2.1.0 and the translated ones in use.
+	 *
+	 * @return string[]
+	 */
+	private static function marks() {
+		$marks = array( self::MARK, '[Staging]', self::mark() );
+		if ( is_multisite() ) {
+			$marks[] = self::mark_for_site( get_current_blog_id() );
+		}
+		return array_unique( $marks );
 	}
 
 	/**
@@ -648,7 +688,8 @@ class APG_Multisite_Staging_Guard {
 	 * @return string
 	 */
 	public static function unmark_title( $title ) {
-		return (string) preg_replace( '/^(?:\[Test\]|\[Staging\])\s*/', '', (string) $title );
+		$pattern = implode( '|', array_map( static function ( $mark ) { return preg_quote( $mark, '/' ); }, self::marks() ) );
+		return (string) preg_replace( '/^(?:' . $pattern . ')\s*/u', '', (string) $title );
 	}
 
 	/**
@@ -658,7 +699,7 @@ class APG_Multisite_Staging_Guard {
 	 * @return array
 	 */
 	public static function title_parts( $parts ) {
-		if ( self::owns() && isset( $parts['title'] ) && ! preg_match( '/\[(?:Test|Staging)\]/', implode( ' ', array_map( 'strval', $parts ) ) ) ) {
+		if ( self::owns() && isset( $parts['title'] ) && $parts['title'] === self::unmark_title( $parts['title'] ) ) {
 			$parts['title'] = self::mark_title( $parts['title'] );
 		}
 		return $parts;

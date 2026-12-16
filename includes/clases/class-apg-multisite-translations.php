@@ -477,8 +477,22 @@ final class APG_Multisite_Translations {
 		if ( ! self::lock_groups() ) {
 			return;
 		}
-		self::unlink_locked( $blog_id, $object_type, $object_id );
+		$former = self::unlink_locked( $blog_id, $object_type, $object_id );
 		self::unlock_groups();
+
+		if ( $former ) {
+			/**
+			 * Fires when an object has been taken out of its group of translations.
+			 *
+			 * @since 2.2.0
+			 *
+			 * @param int      $blog_id     Site of the object.
+			 * @param string   $object_type post or term.
+			 * @param int      $object_id   Object.
+			 * @param object[] $former      Members the group had, the object included: site ID => row.
+			 */
+			do_action( 'apg_multisite_translation_unlinked', (int) $blog_id, $object_type, (int) $object_id, $former );
+		}
 	}
 
 	/**
@@ -487,12 +501,14 @@ final class APG_Multisite_Translations {
 	 * @param int    $blog_id     Site ID.
 	 * @param string $object_type post|term.
 	 * @param int    $object_id   Object ID.
+	 * @return object[] Members the group had, the object included; empty when it was not linked.
 	 */
 	private static function unlink_locked( $blog_id, $object_type, $object_id ) {
 		$group = self::get_translations( $blog_id, $object_type, $object_id );
 		if ( empty( $group ) ) {
-			return;
+			return array();
 		}
+		$former = $group;
 
 		self::delete_row( $blog_id, $object_type, $object_id );
 		unset( $group[ (int) $blog_id ] );
@@ -503,6 +519,8 @@ final class APG_Multisite_Translations {
 		}
 
 		self::flush();
+
+		return $former;
 	}
 
 	/**

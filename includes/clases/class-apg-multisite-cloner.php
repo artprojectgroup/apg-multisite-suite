@@ -23,6 +23,34 @@ final class APG_Multisite_Cloner {
 	public static $failed_meta = array();
 
 	/**
+	 * Source term => target term of the post being cloned, filled by write_terms().
+	 *
+	 * @var int[]
+	 */
+	private static $term_map = array();
+
+	/**
+	 * Post meta holding the ID of a term: the primary category of the SEO plugins. Exact keys,
+	 * and prefixes followed by the taxonomy.
+	 */
+	const TERM_META = array( '_seopress_robots_primary_cat' );
+
+	/**
+	 * Prefixes of the post meta of the SEO plugins holding the ID of a term.
+	 */
+	const TERM_META_PREFIXES = array( '_yoast_wpseo_primary_', 'rank_math_primary_' );
+
+	/**
+	 * Post meta of the SEO plugins holding the ID of an attachment (social images).
+	 */
+	const MEDIA_META = array(
+		'_yoast_wpseo_opengraph-image-id',
+		'_yoast_wpseo_twitter-image-id',
+		'rank_math_facebook_image_id',
+		'rank_math_twitter_image_id',
+	);
+
+	/**
 	 * Post meta never copied: editing locks, revision helpers and the plugin's own references.
 	 */
 	const SKIP_META = array(
@@ -149,15 +177,28 @@ final class APG_Multisite_Cloner {
 			}
 		}
 
+		/*
+		 * Whether the HTML of the original may skip kses on the copy: only when its author, and its
+		 * last editor when WordPress noted one, may write unfiltered HTML on its site. Content saved
+		 * by anyone else already went through kses when it was saved, so it loses nothing either.
+		 */
+		$author_id    = (int) $post['post_author'];
+		$editor_id    = (int) get_post_meta( $post_id, '_edit_last', true );
+		$trusted_html = $author_id && user_can( $author_id, 'unfiltered_html' ) && ( ! $editor_id || user_can( $editor_id, 'unfiltered_html' ) );
+
+		$aioseo = self::read_aioseo( $post_id );
+
 		restore_current_blog();
 
 		return array(
-			'post'     => $post,
-			'meta'     => $meta,
-			'terms'    => $terms,
+			'post'         => $post,
+			'meta'         => $meta,
+			'terms'        => $terms,
 			// Only a type registered in this request can be told not to be visited: an unknown one
 			// is treated as content (a draft), never published by mistake.
-			'viewable' => ! post_type_exists( $post['post_type'] ) || is_post_type_viewable( $post['post_type'] ),
+			'viewable'     => ! post_type_exists( $post['post_type'] ) || is_post_type_viewable( $post['post_type'] ),
+			'trusted_html' => $trusted_html,
+			'aioseo'       => $aioseo,
 		);
 	}
 
@@ -203,7 +244,8 @@ final class APG_Multisite_Cloner {
 	 * @return int|WP_Error
 	 */
 	private static function write_post( array $data, $source_blog, $post_id, $target_blog, array $args ) {
-		$source = $data['post'];
+		$source         = $data['post'];
+		self::$term_map = array();
 
 		$parent = 0;
 		if ( null !== $args['parent'] ) {
@@ -292,7 +334,9 @@ final class APG_Multisite_Cloner {
 		 */
 		do_action( 'apg_multisite_before_clone_write', $data, $source_blog, $target_blog, $args );
 
+		$kses   = self::kses_before( $postarr, ! empty( $data['trusted_html'] ) );
 		$new_id = wp_insert_post( wp_slash( $postarr ), true );
+		self::kses_after( $kses, $source_blog, $post_id, $target_blog, $new_id );
 		if ( is_wp_error( $new_id ) ) {
 			return $new_id;
 		}
@@ -321,6 +365,8 @@ final class APG_Multisite_Cloner {
 				}
 			}
 		}
+
+		self::write_aioseo( isset( $data['aioseo'] ) ? $data['aioseo'] : null, $new_id, $source_blog, $target_blog );
 
 		if ( ! empty( $args['link'] ) ) {
 			APG_Multisite_Translations::link( $source_blog, 'post', $post_id, $target_blog, $new_id, $source['post_type'] );
@@ -373,18 +419,16 @@ final class APG_Multisite_Cloner {
 		/** This action is documented in includes/clases/class-apg-multisite-cloner.php */
 		do_action( 'apg_multisite_before_clone_write', $data, $source_blog, $target_blog, $args );
 
-		$updated = wp_update_post(
-			wp_slash(
-				array(
-					'ID'                    => $into,
-					'post_title'            => $source['post_title'],
-					'post_content'          => self::map_content( $source, $source_blog, $target_blog ),
-					'post_excerpt'          => $source['post_excerpt'],
-					'post_content_filtered' => isset( $source['post_content_filtered'] ) ? $source['post_content_filtered'] : '',
-				)
-			),
-			true
+		$postarr = array(
+			'ID'                    => $into,
+			'post_title'            => $source['post_title'],
+			'post_content'          => self::map_content( $source, $source_blog, $target_blog ),
+			'post_excerpt'          => $source['post_excerpt'],
+			'post_content_filtered' => isset( $source['post_content_filtered'] ) ? $source['post_content_filtered'] : '',
 		);
+		$kses    = self::kses_before( $postarr, ! empty( $data['trusted_html'] ) );
+		$updated = wp_update_post( wp_slash( $postarr ), true );
+		self::kses_after( $kses, $source_blog, $post_id, $target_blog, $updated );
 		if ( is_wp_error( $updated ) ) {
 			return $updated;
 		}
@@ -433,6 +477,8 @@ final class APG_Multisite_Cloner {
 			delete_post_meta( $into, $key );
 		}
 
+		self::write_aioseo( isset( $data['aioseo'] ) ? $data['aioseo'] : null, $into, $source_blog, $target_blog );
+
 		if ( ! empty( $args['link'] ) ) {
 			APG_Multisite_Translations::mark_synced( $target_blog, 'post', $into, $source_blog, $post_id );
 		}
@@ -459,6 +505,8 @@ final class APG_Multisite_Cloner {
 				$term_id = self::write_term( $term, $source_blog, $target_blog, $link );
 				if ( $term_id ) {
 					$term_ids[] = $term_id;
+					// Also unlinked copies know which term stands for each one (primary category).
+					self::$term_map[ (int) $term['term_id'] ] = (int) $term_id;
 				}
 			}
 			wp_set_object_terms( $object_id, $term_ids, $taxonomy );
@@ -599,7 +647,263 @@ final class APG_Multisite_Cloner {
 			return implode( ',', $ids );
 		}
 
+		// Social images of Yoast SEO and Rank Math: an ID of the source would show another image.
+		if ( in_array( $key, self::MEDIA_META, true ) ) {
+			$mapped = is_numeric( $value ) && (int) $value ? APG_Multisite_Media_Mapper::get_equivalent( $source_blog, (int) $value, $target_blog ) : 0;
+			return $mapped ? (string) $mapped : '';
+		}
+
+		if ( self::is_term_meta( $key ) ) {
+			return self::map_term_id( $value, $source_blog, $target_blog );
+		}
+
 		return $value;
+	}
+
+	/**
+	 * Whether a post meta key holds the ID of a term (the primary category of an SEO plugin).
+	 *
+	 * @param string $key Meta key.
+	 * @return bool
+	 */
+	private static function is_term_meta( $key ) {
+		if ( in_array( $key, self::TERM_META, true ) ) {
+			return true;
+		}
+		foreach ( self::TERM_META_PREFIXES as $prefix ) {
+			if ( 0 === strpos( $key, $prefix ) && strlen( $key ) > strlen( $prefix ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The term of the target site that stands for a source term: the one the clone was given, or
+	 * its linked translation. '' when there is none: the ID of the source would name another term.
+	 *
+	 * @param mixed $value       Term ID.
+	 * @param int   $source_blog Source site.
+	 * @param int   $target_blog Target site.
+	 * @return string
+	 */
+	private static function map_term_id( $value, $source_blog, $target_blog ) {
+		$term_id = is_numeric( $value ) ? (int) $value : 0;
+		if ( ! $term_id ) {
+			return '';
+		}
+		$mapped = isset( self::$term_map[ $term_id ] ) ? self::$term_map[ $term_id ] : APG_Multisite_Translations::get_translation( $source_blog, 'term', $term_id, $target_blog );
+		return $mapped && get_term( $mapped ) instanceof WP_Term ? (string) $mapped : '';
+	}
+
+	/**
+	 * Name of the table of All in One SEO on the current site, '' when it does not exist.
+	 *
+	 * @return string
+	 */
+	private static function aioseo_table() {
+		global $wpdb;
+		static $known = array();
+
+		$table = $wpdb->prefix . 'aioseo_posts';
+		if ( ! isset( $known[ $table ] ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Whether a table exists; cached per request.
+			$known[ $table ] = $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+		}
+		return $known[ $table ] ? $table : '';
+	}
+
+	/**
+	 * Reads, on the current (source) site, the row of All in One SEO of a post: it keeps the SEO
+	 * title, the description and the rest there, not in post meta.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array|null
+	 */
+	private static function read_aioseo( $post_id ) {
+		global $wpdb;
+
+		$table = self::aioseo_table();
+		if ( '' === $table ) {
+			return null;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Table of All in One SEO, read once per clone.
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE post_id = %d', $table, (int) $post_id ), ARRAY_A );
+		return $row ? $row : null;
+	}
+
+	/**
+	 * Writes the row of All in One SEO of a clone on the current (target) site, in place of the
+	 * one it had. Only the columns that the table of the target site has; the primary terms point
+	 * to the terms of the target site.
+	 *
+	 * @param array|null $row         Row of the source post, null when it has none.
+	 * @param int        $new_id      Post of the target site.
+	 * @param int        $source_blog Source site.
+	 * @param int        $target_blog Target site.
+	 */
+	private static function write_aioseo( $row, $new_id, $source_blog, $target_blog ) {
+		global $wpdb;
+
+		$table = self::aioseo_table();
+		if ( ! is_array( $row ) || '' === $table ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Columns of a table of another plugin, read once per clone.
+		$columns = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $table ) );
+		$row     = array_intersect_key( $row, array_flip( $columns ) );
+		unset( $row['id'] );
+		$row['post_id'] = (int) $new_id;
+		$now            = current_time( 'mysql', true );
+		foreach ( array( 'created', 'updated' ) as $column ) {
+			if ( in_array( $column, $columns, true ) ) {
+				$row[ $column ] = $now;
+			}
+		}
+
+		// Taxonomy => term ID, in JSON.
+		if ( ! empty( $row['primary_term'] ) ) {
+			$primary = json_decode( (string) $row['primary_term'], true );
+			if ( is_array( $primary ) ) {
+				foreach ( $primary as $taxonomy => $term_id ) {
+					$mapped = self::map_term_id( $term_id, $source_blog, $target_blog );
+					if ( '' === $mapped ) {
+						unset( $primary[ $taxonomy ] );
+					} else {
+						$primary[ $taxonomy ] = (int) $mapped;
+					}
+				}
+				$row['primary_term'] = $primary ? wp_json_encode( $primary ) : null;
+			}
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Table of All in One SEO.
+		$wpdb->delete( $table, array( 'post_id' => (int) $new_id ), array( '%d' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Table of All in One SEO.
+		if ( ! $wpdb->insert( $table, $row ) ) {
+			self::$failed_meta[] = 'aioseo_posts';
+		}
+	}
+
+	/**
+	 * Prepares kses for the write of a copy. HTML written by someone who may write unfiltered HTML
+	 * (a super admin) is kept whole: kses is lifted for that write only. Otherwise kses runs as for
+	 * any save of the current user, and what it would remove is measured to report it.
+	 *
+	 * @param array $postarr Fields to write, unslashed.
+	 * @param bool  $trusted Whether the original was written with unfiltered HTML allowed.
+	 * @return array State for kses_after().
+	 */
+	private static function kses_before( array $postarr, $trusted ) {
+		// kses_init() hooks it only for users without unfiltered_html.
+		if ( ! has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
+			return array( 'lifted' => false );
+		}
+
+		if ( $trusted ) {
+			kses_remove_filters();
+			return array( 'lifted' => true );
+		}
+
+		$fields = array(
+			'post_title'            => 'wp_filter_kses',
+			'post_content'          => 'wp_filter_post_kses',
+			'post_excerpt'          => 'wp_filter_post_kses',
+			'post_content_filtered' => 'wp_filter_post_kses',
+		);
+		$lost   = array();
+		foreach ( $fields as $field => $filter ) {
+			$html = isset( $postarr[ $field ] ) ? (string) $postarr[ $field ] : '';
+			if ( '' === $html || false === strpos( $html, '<' ) ) {
+				continue;
+			}
+			$after = wp_unslash( call_user_func( $filter, wp_slash( $html ) ) );
+			$gone  = self::lost_markup( $html, $after );
+			if ( $gone ) {
+				$lost[ $field ] = $gone;
+			}
+		}
+
+		return array(
+			'lifted' => false,
+			'lost'   => $lost,
+		);
+	}
+
+	/**
+	 * Puts kses back after the write of a copy, and notes in the activity log what kses removed.
+	 *
+	 * @param array        $state       What kses_before() returned.
+	 * @param int          $source_blog Source site.
+	 * @param int          $post_id     Source post.
+	 * @param int          $target_blog Target site.
+	 * @param int|WP_Error $result      ID of the copy, or the error.
+	 */
+	private static function kses_after( array $state, $source_blog, $post_id, $target_blog, $result ) {
+		if ( ! empty( $state['lifted'] ) ) {
+			// Same check as kses_init(): the current user still lacks unfiltered_html.
+			kses_init_filters();
+			return;
+		}
+		if ( empty( $state['lost'] ) || is_wp_error( $result ) || ! $result ) {
+			return;
+		}
+
+		$items = array();
+		foreach ( $state['lost'] as $gone ) {
+			$items = array_merge( $items, $gone );
+		}
+		$items = array_slice( array_unique( $items ), 0, 10 );
+
+		APG_Multisite_Log::add(
+			'content',
+			'html_filtered',
+			array(
+				'status'      => 'failed',
+				'blog_id'     => (int) $source_blog,
+				'object_id'   => (int) $post_id,
+				'target_blog' => (int) $target_blog,
+				'target_id'   => (int) $result,
+				'detail'      => array(
+					/* translators: %s: HTML tags and attributes, separated by commas. */
+					'message' => sprintf( __( 'Your account cannot publish unfiltered HTML, so the copy lost: %s. A network administrator can copy it whole.', 'apg-multisite-suite' ), implode( ', ', $items ) ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Tags and attributes of some HTML that another version of it no longer has: tag, or tag[attr].
+	 *
+	 * @param string $before HTML before kses.
+	 * @param string $after  HTML after kses.
+	 * @return string[]
+	 */
+	private static function lost_markup( $before, $after ) {
+		$count = function ( $html ) {
+			$found     = array();
+			$processor = new WP_HTML_Tag_Processor( $html );
+			while ( $processor->next_tag() ) {
+				$tag           = strtolower( (string) $processor->get_tag() );
+				$found[ $tag ] = isset( $found[ $tag ] ) ? $found[ $tag ] + 1 : 1;
+				foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
+					$item           = $tag . '[' . strtolower( $name ) . ']';
+					$found[ $item ] = isset( $found[ $item ] ) ? $found[ $item ] + 1 : 1;
+				}
+			}
+			return $found;
+		};
+
+		$was  = $count( $before );
+		$is   = $count( $after );
+		$gone = array();
+		foreach ( $was as $item => $times ) {
+			if ( ! isset( $is[ $item ] ) || $is[ $item ] < $times ) {
+				$gone[] = (string) $item;
+			}
+		}
+		return $gone;
 	}
 
 	/**
@@ -714,7 +1018,12 @@ final class APG_Multisite_Cloner {
 			$content
 		);
 
-		return self::map_content_urls( $content, $pairs, $source_blog, $target_blog );
+		$content = self::map_content_urls( $content, $pairs, $source_blog, $target_blog );
+
+		// The background images of groups, covers and any block that names its image by ID in
+		// "backgroundImage" (also the JSON of the global styles). Mapped once, here: a second pass
+		// would read the IDs of the target as if they were of the source.
+		return APG_Multisite_Media_Mapper::map_background_images( $content, $source_blog, $target_blog );
 	}
 
 	/**

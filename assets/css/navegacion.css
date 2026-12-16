@@ -1,0 +1,25 @@
+@charset "UTF-8";
+
+/* APG Multisite Suite: language switcher inside the Navigation block. The items are core
+   navigation items: only the flag and the names are lined up here. */
+.wp-block-navigation .apg-multisite-menu-item > .wp-block-navigation-item__content,
+.wp-block-navigation .apg-multisite-menu-item .wp-block-navigation-item__label {
+    display: inline-flex;
+    align-items: center;
+}
+
+.wp-block-navigation .apg-multisite-menu-item .wp-block-navigation-item__label > img.apg-multisite-switcher__flag:last-child {
+    margin-right: 0;
+}
+
+/* Editor: the preview of the server keeps the items in a row, as in the menu. */
+.wp-block-apg-multisite-navigation-language-switcher,
+.wp-block-apg-multisite-navigation-language-switcher .components-disabled > div {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--wp--style--block-gap, 2em);
+}
+
+.wp-block-apg-multisite-navigation-language-switcher li {
+    list-style: none;
+}

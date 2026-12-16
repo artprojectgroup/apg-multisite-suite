@@ -313,7 +313,7 @@ class APG_Multisite_Staging_Creator {
 			'address'     => 'network',
 			'domain'      => '',
 			'target'      => 0,
-			'title'       => APG_Multisite_Staging_Guard::MARK . ' ' . get_blog_option( $staging->production_blog, 'blogname' ),
+			'title'       => APG_Multisite_Staging_Guard::mark_for_site( $staging->production_blog ) . ' ' . get_blog_option( $staging->production_blog, 'blogname' ),
 			'locale'      => '',
 			'content'     => 'all',
 			'types'       => array(),

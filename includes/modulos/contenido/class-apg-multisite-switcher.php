@@ -20,6 +20,18 @@ final class APG_Multisite_Switcher {
 	const BLOCK = 'apg-multisite/language-switcher';
 
 	/**
+	 * Block of the switcher inside the Navigation block of block themes, where the menu
+	 * locations of classic themes do not exist.
+	 */
+	const NAV_BLOCK = 'apg-multisite/navigation-language-switcher';
+
+	/**
+	 * Label given to the core navigation items before rendering them: core runs the label through
+	 * wp_kses_post() and builds aria-label from it, so the real markup goes in afterwards.
+	 */
+	const NAV_PLACEHOLDER = '%%apg-multisite-%d%%';
+
+	/**
 	 * Names of the shortcode and of the block before the prefix of the plugin changed, still
 	 * rendered so the switchers already placed in content keep working.
 	 */
@@ -558,8 +570,8 @@ final class APG_Multisite_Switcher {
 		$colors = is_array( $colors ) ? $colors : array();
 		$prefix = '' !== $scope ? $scope . ' ' : '';
 		$links  = array(
-			'current' => array( '.apg-multisite-switcher .apg-multisite-switcher__current', '.apg-multisite-switcher .apg-multisite-switcher__item.is-current > .apg-multisite-switcher__link', '.menu-item > a[data-apg-multisite-lang][aria-current]' ),
-			'other'   => array( '.apg-multisite-switcher .apg-multisite-switcher__item:not(.is-current) > .apg-multisite-switcher__link', '.menu-item > a[data-apg-multisite-lang][data-apg-multisite-lang]:not([aria-current])' ),
+			'current' => array( '.apg-multisite-switcher .apg-multisite-switcher__current', '.apg-multisite-switcher .apg-multisite-switcher__item.is-current > .apg-multisite-switcher__link', '.menu-item > a[data-apg-multisite-lang][aria-current]', '.wp-block-navigation .apg-multisite-menu-current.apg-multisite-menu-current > .wp-block-navigation-item__content' ),
+			'other'   => array( '.apg-multisite-switcher .apg-multisite-switcher__item:not(.is-current) > .apg-multisite-switcher__link', '.menu-item > a[data-apg-multisite-lang][data-apg-multisite-lang]:not([aria-current])', '.wp-block-navigation .apg-multisite-menu-item:not(.apg-multisite-menu-current) > .wp-block-navigation-item__content' ),
 		);
 		$css    = '';
 
@@ -596,7 +608,7 @@ final class APG_Multisite_Switcher {
 
 		$back = isset( $colors['other_bg'] ) ? sanitize_hex_color( $colors['other_bg'] ) : '';
 		if ( $back ) {
-			$css .= $prefix . '.apg-multisite-switcher--dropdown .apg-multisite-switcher__list,' . $prefix . '.apg-multisite-menu-current.apg-multisite-menu-current > .sub-menu{background-color:' . $back . ';}';
+			$css .= $prefix . '.apg-multisite-switcher--dropdown .apg-multisite-switcher__list,' . $prefix . '.apg-multisite-menu-current.apg-multisite-menu-current > .sub-menu,' . $prefix . '.wp-block-navigation .apg-multisite-menu-current.apg-multisite-menu-current > .wp-block-navigation__submenu-container{background-color:' . $back . ';}';
 			// In a rule of its own: a browser without :has() would discard the whole list.
 			$css .= $prefix . '.menu-item:has(> a[data-apg-multisite-lang][aria-current]) > .sub-menu{background-color:' . $back . ';}';
 		}
@@ -787,6 +799,26 @@ final class APG_Multisite_Switcher {
 				'names'       => __( 'Language names', 'apg-multisite-suite' ),
 				'nameChoices' => self::choice_list( self::name_choices() ),
 				'settings'    => __( 'Settings', 'apg-multisite-suite' ),
+				'nav'         => array(
+					'name'        => self::NAV_BLOCK,
+					'title'       => __( 'Navigation language switcher', 'apg-multisite-suite' ),
+					'description' => __( 'The languages of the current page as items of this menu.', 'apg-multisite-suite' ),
+					'layouts'     => self::choice_list(
+						array(
+							''         => __( 'As in the settings', 'apg-multisite-suite' ),
+							'dropdown' => __( 'Current language with a submenu of the others', 'apg-multisite-suite' ),
+							'inline'   => __( 'Every language as a menu item', 'apg-multisite-suite' ),
+						)
+					),
+					'flagChoices' => self::choice_list(
+						array(
+							''    => __( 'As in the settings', 'apg-multisite-suite' ),
+							'yes' => __( 'Yes', 'apg-multisite-suite' ),
+							'no'  => __( 'No', 'apg-multisite-suite' ),
+						)
+					),
+					'nameChoices' => self::choice_list( array_merge( array( '' => __( 'As in the settings', 'apg-multisite-suite' ) ), self::name_choices() ) ),
+				),
 			)
 		);
 
@@ -835,6 +867,214 @@ final class APG_Multisite_Switcher {
 				),
 			)
 		);
+
+		wp_register_style( 'apg_multisite_navegacion', APG_MULTISITE_URL . 'assets/css/navegacion.css', array( 'apg_multisite_selector' ), apg_multisite_version_de( 'assets/css/navegacion.css' ) );
+
+		// Empty values follow the settings of the menus, so one change there reaches every menu.
+		register_block_type(
+			self::NAV_BLOCK,
+			array(
+				'api_version'     => 3,
+				'parent'          => array( 'core/navigation' ),
+				'editor_script'   => 'apg_multisite_bloque_selector',
+				'style'           => 'apg_multisite_navegacion',
+				'editor_style'    => 'apg_multisite_navegacion',
+				'render_callback' => array( $this, 'render_navigation_block' ),
+				'uses_context'    => array( 'textColor', 'customTextColor', 'backgroundColor', 'customBackgroundColor', 'overlayTextColor', 'customOverlayTextColor', 'overlayBackgroundColor', 'customOverlayBackgroundColor', 'fontSize', 'customFontSize', 'showSubmenuIcon', 'submenuVisibility', 'openSubmenusOnClick', 'style', 'maxNestingLevel' ),
+				'attributes'      => array(
+					'layout' => array(
+						'type'    => 'string',
+						'enum'    => array( '', 'dropdown', 'inline' ),
+						'default' => '',
+					),
+					'flags'  => array(
+						'type'    => 'string',
+						'enum'    => array( '', 'yes', 'no' ),
+						'default' => '',
+					),
+					'names'  => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+				),
+				'supports'        => array(
+					'html'     => false,
+					'reusable' => false,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Whether any site of the network uses a block theme: their menus are Navigation blocks, not
+	 * menu locations.
+	 *
+	 * @return bool
+	 */
+	public static function network_has_block_theme() {
+		foreach ( APG_Multisite_Network::instance()->get_site_ids() as $site_id ) {
+			$theme = wp_get_theme( (string) get_blog_option( $site_id, 'stylesheet', '' ) );
+			if ( $theme->exists() && $theme->is_block_theme() ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Note for the "Add it to the menus" setting when the network has block themes, '' otherwise.
+	 *
+	 * @return string
+	 */
+	public static function block_theme_menus_note() {
+		if ( ! self::network_has_block_theme() ) {
+			return '';
+		}
+
+		return __( 'Block themes have no menu locations: in the Site Editor, add the “Navigation language switcher” block inside the Navigation block. It takes the style, the flags and the names set here, unless you change them in the block.', 'apg-multisite-suite' );
+	}
+
+	/**
+	 * Renders the switcher inside a Navigation block as core navigation items, so it takes the
+	 * colours, the typography, the submenus and the mobile overlay of the menu: the current
+	 * language with a submenu of the others, or every language as an item.
+	 *
+	 * @param array         $attributes Block attributes.
+	 * @param string        $content    Saved content, unused.
+	 * @param WP_Block|null $block      Block instance, with the context of the navigation.
+	 * @return string
+	 */
+	public function render_navigation_block( $attributes, $content = '', $block = null ) {
+		unset( $content );
+		$options = $this->get_options();
+		$links   = $this->get_switcher_links();
+		if ( count( $links ) < 2 ) {
+			return '';
+		}
+
+		$layout = isset( $attributes['layout'] ) && in_array( $attributes['layout'], array( 'dropdown', 'inline' ), true ) ? $attributes['layout'] : ( 'inline' === $options['menu_style'] ? 'inline' : 'dropdown' );
+		$flags  = isset( $attributes['flags'] ) && in_array( $attributes['flags'], array( 'yes', 'no' ), true ) ? 'yes' === $attributes['flags'] : 'yes' === $options['switcher_flags'];
+		$names  = self::parse_names( isset( $attributes['names'] ) && '' !== $attributes['names'] ? (string) $attributes['names'] : $options['switcher_names'] );
+		$extra  = isset( $attributes['className'] ) ? (string) $attributes['className'] : '';
+		$labels = array();
+
+		$item = function ( $name, array $link, array $classes, array $inner = array() ) use ( &$labels, $flags, $names, $extra ) {
+			$placeholder            = sprintf( self::NAV_PLACEHOLDER, count( $labels ) );
+			$labels[ $placeholder ] = array(
+				'html' => $this->label( $link, $flags, $names ),
+				'link' => $link,
+			);
+			// The site tells the items apart: two sites can share a language.
+			$classes = array_merge( array( 'apg-multisite-menu-item', 'apg-multisite-menu-item-' . sanitize_html_class( strtolower( $link['hreflang'] ) ), 'apg-multisite-site-' . (int) $link['site_id'] ), $classes );
+
+			return array(
+				'blockName'    => $name,
+				'attrs'        => array(
+					'label'     => $placeholder,
+					'url'       => $link['url'],
+					'kind'      => 'custom',
+					'title'     => $link['name'],
+					'className' => trim( implode( ' ', $classes ) . ' ' . $extra ),
+				),
+				'innerBlocks'  => $inner,
+				'innerHTML'    => '',
+				'innerContent' => array(),
+			);
+		};
+
+		$parsed = array();
+		if ( 'dropdown' === $layout ) {
+			$children = array();
+			$parent   = null;
+			foreach ( $links as $link ) {
+				if ( $link['current'] ) {
+					$parent = $link;
+				} else {
+					$children[] = $item( 'core/navigation-link', $link, array() );
+				}
+			}
+			if ( null === $parent ) {
+				return '';
+			}
+			// Built after its children, but its placeholder is unique all the same.
+			$parsed[] = $item( 'core/navigation-submenu', $parent, array( 'apg-multisite-menu-current' ), $children );
+		} else {
+			foreach ( $links as $link ) {
+				if ( $link['current'] && 'no' === $options['switcher_current'] ) {
+					continue;
+				}
+				$parsed[] = $item( 'core/navigation-link', $link, $link['current'] ? array( 'apg-multisite-menu-current' ) : array() );
+			}
+		}
+
+		$context = $block instanceof WP_Block ? $block->context : array();
+		$html    = '';
+		foreach ( $parsed as $parsed_block ) {
+			$html .= ( new WP_Block( $parsed_block, $context ) )->render();
+		}
+
+		return $this->finish_navigation_markup( $html, $labels, $context );
+	}
+
+	/**
+	 * Puts the labels in place of their placeholders and gives the links their language, as the
+	 * menu items of the classic menus have.
+	 *
+	 * @param string $html    Markup rendered by core.
+	 * @param array  $labels  Placeholder => label markup and language link.
+	 * @param array  $context Context of the navigation.
+	 * @return string
+	 */
+	private function finish_navigation_markup( $html, array $labels, array $context ) {
+		if ( '' === $html ) {
+			return '';
+		}
+
+		$tags    = new WP_HTML_Tag_Processor( $html );
+		$pending = null;
+		while ( $tags->next_tag() ) {
+			$tag = $tags->get_tag();
+			if ( 'LI' === $tag ) {
+				$pending = null;
+				foreach ( $labels as $data ) {
+					if ( $tags->has_class( 'apg-multisite-site-' . (int) $data['link']['site_id'] ) ) {
+						$pending = $data['link'];
+						break;
+					}
+				}
+			} elseif ( null !== $pending && in_array( $tag, array( 'A', 'BUTTON' ), true ) && $tags->has_class( 'wp-block-navigation-item__content' ) ) {
+				if ( 'A' === $tag ) {
+					$tags->set_attribute( 'hreflang', $pending['hreflang'] );
+					$tags->set_attribute( 'lang', $pending['hreflang'] );
+					$tags->set_attribute( 'data-apg-multisite-lang', $pending['hreflang'] );
+					if ( $pending['current'] ) {
+						$tags->set_attribute( 'aria-current', 'page' );
+					}
+				}
+				$pending = null;
+			}
+			// The submenu button reads its name from the label: plain text there.
+			$aria = $tags->get_attribute( 'aria-label' );
+			if ( is_string( $aria ) && false !== strpos( $aria, '%apg-multisite-' ) ) {
+				$tags->set_attribute( 'aria-label', __( 'Languages', 'apg-multisite-suite' ) );
+			}
+		}
+		$html = $tags->get_updated_html();
+
+		$replace = array();
+		foreach ( $labels as $placeholder => $data ) {
+			$replace[ $placeholder ] = $data['html'];
+		}
+		$html = strtr( $html, $replace );
+
+		// Core adds the directives of its submenus only for its own submenu block.
+		if ( function_exists( 'block_core_navigation_add_directives_to_submenu' ) && false !== strpos( $html, 'has-child' ) && ( ! empty( $context['openSubmenusOnClick'] ) || ! empty( $context['showSubmenuIcon'] ) || 'click' === ( isset( $context['submenuVisibility'] ) ? $context['submenuVisibility'] : '' ) ) ) {
+			$html = block_core_navigation_add_directives_to_submenu( new WP_HTML_Tag_Processor( $html ), $context );
+			wp_enqueue_script_module( '@wordpress/block-library/navigation/view' );
+		}
+
+		return $html;
 	}
 
 	/**

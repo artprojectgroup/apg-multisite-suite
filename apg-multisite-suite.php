@@ -1,7 +1,7 @@
 <?php
 /*
 Plugin Name: APG Multisite Suite
-Version: 2.1.2
+Version: 2.2.0
 Plugin URI: https://artprojectgroup.es/plugins-para-wordpress/apg-multisite-suite
 Description: Link the sites of your Multisite network: shared media, synced users, translations with a language switcher, linked WooCommerce products and cloning.
 Author URI: https://artprojectgroup.es
@@ -26,7 +26,7 @@ defined( 'ABSPATH' ) || exit;
 
 // Define constants.
 define( 'APG_MULTISITE_DIRECCION', plugin_basename( __FILE__ ) );
-define( 'APG_MULTISITE_VERSION', '2.1.2' );
+define( 'APG_MULTISITE_VERSION', '2.2.0' );
 define( 'APG_MULTISITE_FILE', __FILE__ );
 define( 'APG_MULTISITE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'APG_MULTISITE_URL', plugin_dir_url( __FILE__ ) );
@@ -95,6 +95,8 @@ require_once APG_MULTISITE_PATH . 'includes/clases/class-apg-multisite-log.php';
 require_once APG_MULTISITE_PATH . 'includes/clases/class-apg-multisite-config.php';
 require_once APG_MULTISITE_PATH . 'includes/clases/class-apg-multisite-health.php';
 require_once APG_MULTISITE_PATH . 'includes/clases/class-apg-multisite-sites.php';
+require_once APG_MULTISITE_PATH . 'includes/clases/class-apg-multisite-site-groups.php';
+require_once APG_MULTISITE_PATH . 'includes/clases/class-apg-multisite-plugin-usage.php';
 if ( is_admin() ) {
 	require_once APG_MULTISITE_PATH . 'includes/clases/class-apg-multisite-activity.php';
 }
@@ -169,6 +171,7 @@ require_once APG_MULTISITE_PATH . 'includes/compatibilidad/elementor.php';
 require_once APG_MULTISITE_PATH . 'includes/compatibilidad/editores/class-apg-multisite-builders.php';
 require_once APG_MULTISITE_PATH . 'includes/compatibilidad/editores/definiciones.php';
 APG_Multisite_Builders::register();
+require_once APG_MULTISITE_PATH . 'includes/compatibilidad/class-apg-multisite-cache.php';
 
 
 /**
@@ -195,14 +198,17 @@ function apg_multisite_desactivacion() {
 register_deactivation_hook( __FILE__, 'apg_multisite_desactivacion' );
 
 /**
- * Declares compatibility with the WooCommerce High-Performance Order Storage: the plugin never
- * reads orders, it only reacts to stock changes through the product API.
+ * Declares compatibility with WooCommerce features. High-Performance Order Storage: the plugin
+ * never reads orders, it only reacts to stock changes through the product API. Cart and checkout
+ * blocks: nothing is added to the cart or checkout pages, and the network stock hold goes through
+ * woocommerce_query_for_reserved_stock, which the Store API checkout runs too.
  *
  * @return void
  */
 function apg_multisite_declara_compatibilidad_hpos() {
 	if ( class_exists( '\Automattic\WooCommerce\Utilities\FeaturesUtil' ) ) {
 		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', APG_MULTISITE_FILE, true );
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', APG_MULTISITE_FILE, true );
 	}
 }
 add_action( 'before_woocommerce_init', 'apg_multisite_declara_compatibilidad_hpos' );

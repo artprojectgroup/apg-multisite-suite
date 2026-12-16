@@ -28,6 +28,51 @@ function apg_multisite_builders_delete_files( $pattern ) {
 }
 
 /**
+ * Attributes of shortcodes that keep IDs, from the table the conversion from WPML or Polylang
+ * uses (APG_Multisite_Converter::id_shortcodes()), as "tag.attribute" keys of a builder.
+ *
+ * @param string $pattern Regular expression of the tags of the builder.
+ * @return array post => keys, term => keys.
+ */
+function apg_multisite_builders_converter_keys( $pattern ) {
+	$keys = array(
+		'post' => array(),
+		'term' => array(),
+	);
+	if ( ! class_exists( 'APG_Multisite_Converter' ) || ! method_exists( 'APG_Multisite_Converter', 'id_shortcodes' ) ) {
+		return $keys;
+	}
+	try {
+		$method = new ReflectionMethod( 'APG_Multisite_Converter', 'id_shortcodes' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+		// Without a plugin to convert from, only the shortcodes it knows itself.
+		$table = $method->invoke(
+			null,
+			array(
+				'id'     => 'apg_multisite_builders',
+				'plugin' => '',
+			)
+		);
+	} catch ( ReflectionException $e ) {
+		return $keys;
+	}
+	foreach ( is_array( $table ) ? $table : array() as $tag => $attributes ) {
+		if ( ! preg_match( $pattern, (string) $tag ) ) {
+			continue;
+		}
+		foreach ( (array) $attributes as $attribute => $kind ) {
+			if ( 'any_post' === $kind || 'any_term' === $kind ) {
+				$keys[ 'any_term' === $kind ? 'term' : 'post' ][] = $tag . '.' . $attribute;
+			}
+		}
+	}
+
+	return $keys;
+}
+
+/**
  * Registers the builders.
  */
 function apg_multisite_builders_register() {
@@ -255,12 +300,16 @@ function apg_multisite_builders_register() {
 	);
 
 	// Avada (Fusion Builder): its shortcodes; images and layouts are in the content and avada.php.
+	// The forms, the global elements and the post cards point to posts.
+	$avada = apg_multisite_builders_converter_keys( '/^fusion_/' );
 	APG_Multisite_Builders::add(
 		array(
 			'id'         => 'avada',
 			'shortcodes' => '/^fusion_/',
 			'text_keys'  => array_merge( $common, array( 'title_text', 'button_title', 'content_title', 'caption_title', 'caption_text', 'sub_title' ) ),
 			'skip'       => '/^(class|id|hide_on_mobile|sticky_display|animation_.*|.*_typography|.*_font.*|dynamic_params|link)$/',
+			'post_keys'  => array_values( array_unique( array_merge( array( 'fusion_form.form_post_id', 'fusion_global.id', 'post_card' ), $avada['post'] ) ) ),
+			'term_keys'  => $avada['term'],
 		)
 	);
 
@@ -272,6 +321,8 @@ function apg_multisite_builders_register() {
 			'text_keys'  => array_merge( $common, array( 'button_text', 'title_text', 'name', 'position', 'company_name', 'job_title', 'button_one_text', 'button_two_text', 'subhead', 'alt', 'logo_alt_text' ) ),
 			'skip'       => '/^(module_class|module_id|_builder_version|_module_preset|global_colors_info|custom_css_.*|.*_font|.*_color|.*_icon)$/',
 			'media_keys' => array( 'gallery_ids' ),
+			// A global module, row or section: the post of the library that holds it.
+			'post_keys'  => array( 'global_module' ),
 		)
 	);
 

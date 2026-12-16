@@ -66,6 +66,10 @@ class APG_Multisite_Help {
 		if ( APG_Multisite_Sites::PAGE === $page ) {
 			$tab = 'sites';
 		}
+		// Sites → Site Groups.
+		if ( APG_Multisite_Site_Groups::PAGE === $page ) {
+			$tab = 'groups';
+		}
 		// Tools → Translations and Tools → Orders of the network: the help of their module.
 		if ( APG_Multisite_Translation_Status::PAGE === $page ) {
 			$tab = 'content';
@@ -135,7 +139,22 @@ class APG_Multisite_Help {
 							__( 'Administrators of the site', 'apg-multisite-suite' ) => __( 'in Plugins the site may activate: May activate every installed plugin, or May only activate the plugins below, those of Allowed plugins. The others disappear from the Plugins screen of the site and cannot be activated there, one by one, in bulk or through the REST API. The plugins already active stay active and visible. Super admins and WP-CLI are not restricted. The administrators of the sites only see the Plugins menu if it is turned on in Network Settings → Menu Settings.', 'apg-multisite-suite' ),
 							__( 'Allowed plugins', 'apg-multisite-suite' ) => __( 'the plugins they may activate. Those active in the whole network, or that can only be activated in the network, are not in the list.', 'apg-multisite-suite' ),
 							__( 'Network Admin → Sites', 'apg-multisite-suite' ) => __( 'the list of sites shows the ID and icon of every site, its Theme and plugins, its Last access (the last time a user logged in on it) and, when it is hidden from search engines, a mark next to its name.', 'apg-multisite-suite' ),
+							__( 'Network Admin → Plugins and Themes', 'apg-multisite-suite' ) => __( 'the Active in column says where each plugin or theme is active: The whole network, the sites that use it (a theme also when it is the parent theme of a site) or Unused. Plugins has an Unused view with the plugins no site uses.', 'apg-multisite-suite' ),
 						),
+					),
+				);
+
+			case 'groups':
+				$items = array(
+					__( 'Groups gather sites under a name, such as Shops or Languages of the EU.', 'apg-multisite-suite' ),
+					__( 'Add New Group', 'apg-multisite-suite' ) => __( 'a name and its sites. Edit changes both; Delete removes the group and never touches its sites.', 'apg-multisite-suite' ),
+					__( 'Network Admin → Sites', 'apg-multisite-suite' ) => __( 'the Groups column shows the groups of each site, and its links or the group filter show only the sites of a group. Select sites and use the bulk actions Add to group or Remove from group. The main site has no checkbox there: add it from this screen.', 'apg-multisite-suite' ),
+					__( 'Deleted sites', 'apg-multisite-suite' ) => __( 'leave every group on their own.', 'apg-multisite-suite' ),
+				);
+				return array(
+					'groups' => array(
+						'title' => __( 'Site Groups', 'apg-multisite-suite' ),
+						'items' => $items,
 					),
 				);
 

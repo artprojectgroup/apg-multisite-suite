@@ -633,6 +633,15 @@ class APG_Multisite_Content_Module extends APG_Multisite_Module {
 		<table class="form-table apg-multisite-table" role="presentation">
 			<?php
 			$this->render_multiselect_row( 'menu_locations', __( 'Add it to the menus', 'apg-multisite-suite' ), $this->get_menu_location_choices(), __( 'Menu locations of the themes of the linked sites. The menu assigned to each location gets the languages at the end.', 'apg-multisite-suite' ), __( 'Choose menus…', 'apg-multisite-suite' ) );
+			$block_note = APG_Multisite_Switcher::block_theme_menus_note();
+			if ( '' !== $block_note ) :
+				?>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Block themes', 'apg-multisite-suite' ); ?></th>
+					<td><p class="description"><?php echo esc_html( $block_note ); ?></p></td>
+				</tr>
+				<?php
+			endif;
 			$this->render_select_row(
 				'menu_style',
 				__( 'Style in the menus', 'apg-multisite-suite' ),

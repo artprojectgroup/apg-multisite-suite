@@ -439,7 +439,10 @@ final class APG_Multisite_Importer {
 				// wpmu_create_blog() leaves wp_installing() on, and the rest of the request would not find
 				// its transients (the download links to revoke after an import).
 				$installing = wp_installing();
+				// The plugins and theme chosen for new sites are not applied: the package brings its own.
+				add_filter( 'apg_multisite_apply_new_site_defaults', '__return_false' );
 				$created = wpmu_create_blog( $placement['domain'], $placement['path'], $placement['title'], $owner, array( 'public' => 0 ), $network->id );
+				remove_filter( 'apg_multisite_apply_new_site_defaults', '__return_false' );
 				wp_installing( $installing );
 				if ( is_wp_error( $created ) ) {
 					return $created->get_error_message();

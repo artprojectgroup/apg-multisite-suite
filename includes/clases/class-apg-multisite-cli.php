@@ -194,6 +194,119 @@ final class APG_Multisite_CLI {
 	}
 
 	/**
+	 * Groups of sites: list, create, add or remove sites, delete.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [<action>]
+	 * : list, create, add, remove or delete.
+	 * ---
+	 * default: list
+	 * ---
+	 *
+	 * [<group>]
+	 * : Name of the new group (create) or slug of the group (add, remove, delete).
+	 *
+	 * [--sites=<ids>]
+	 * : Site IDs separated by commas.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     $ wp apg-multisite groups create "Shops" --sites=2,5,7
+	 *     $ wp apg-multisite groups add shops --sites=9
+	 *     $ wp apg-multisite groups list
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 */
+	public function groups( $args, $assoc_args ) {
+		$action = isset( $args[0] ) ? $args[0] : 'list';
+		$group  = isset( $args[1] ) ? (string) $args[1] : '';
+		$sites  = isset( $assoc_args['sites'] ) ? wp_parse_id_list( $assoc_args['sites'] ) : array();
+
+		switch ( $action ) {
+			case 'list':
+				$rows = array();
+				foreach ( APG_Multisite_Site_Groups::all() as $slug => $data ) {
+					$rows[] = array(
+						'slug'  => $slug,
+						'name'  => $data['name'],
+						'sites' => implode( ',', $data['sites'] ),
+					);
+				}
+				WP_CLI\Utils\format_items( 'table', $rows, array( 'slug', 'name', 'sites' ) );
+				return;
+			case 'create':
+				$slug = APG_Multisite_Site_Groups::create( $group, $sites );
+				if ( is_wp_error( $slug ) ) {
+					WP_CLI::error( $slug );
+				}
+				WP_CLI::success( 'Group created: ' . $slug );
+				return;
+			case 'add':
+			case 'remove':
+				if ( ! $sites ) {
+					WP_CLI::error( 'Say which sites with --sites.' );
+				}
+				if ( ! APG_Multisite_Site_Groups::change_sites( $group, $sites, 'add' === $action ) ) {
+					WP_CLI::error( 'That group does not exist.' );
+				}
+				WP_CLI::success( 'Sites of the group: ' . implode( ',', APG_Multisite_Site_Groups::sites( $group ) ) );
+				return;
+			case 'delete':
+				if ( ! APG_Multisite_Site_Groups::delete( $group ) ) {
+					WP_CLI::error( 'That group does not exist.' );
+				}
+				WP_CLI::success( 'Group deleted. Its sites have not been touched.' );
+				return;
+		}
+
+		WP_CLI::error( 'Unknown action: use list, create, add, remove or delete.' );
+	}
+
+	/**
+	 * Plugins of the network: the sites where each one is active.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <action>
+	 * : usage.
+	 *
+	 * <plugin>...
+	 * : Plugin files, as akismet/akismet.php.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     $ wp apg-multisite plugins usage akismet/akismet.php
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 */
+	public function plugins( $args, $assoc_args ) {
+		$action  = isset( $args[0] ) ? $args[0] : '';
+		$plugins = array_slice( $args, 1 );
+		if ( ! $plugins ) {
+			WP_CLI::error( 'Say which plugin.' );
+		}
+
+		if ( 'usage' === $action ) {
+			$rows = array();
+			foreach ( $plugins as $file ) {
+				$rows[] = array(
+					'plugin' => $file,
+					'sites'  => implode( ',', APG_Multisite_Plugin_Usage::sites_with_plugin( $file ) ),
+				);
+			}
+			WP_CLI\Utils\format_items( 'table', $rows, array( 'plugin', 'sites' ) );
+			return;
+		}
+
+
+		WP_CLI::error( 'Unknown action.' );
+	}
+
+
+	/**
 	 * Test environments: create, make again from production and delete.
 	 *
 	 * ## OPTIONS
