@@ -126,7 +126,7 @@ final class APG_Multisite_Cache {
 	 * @param int|WC_Product $product Product or variation, or its ID.
 	 */
 	public static function on_product_written( $product ) {
-		if ( ! ms_is_switched() ) {
+		if ( ! ( is_multisite() && ms_is_switched() ) ) {
 			return;
 		}
 		$product = $product instanceof WC_Product ? $product : ( function_exists( 'wc_get_product' ) ? wc_get_product( (int) $product ) : null );
@@ -230,7 +230,7 @@ final class APG_Multisite_Cache {
 				'site' => (bool) $item['site'],
 			);
 
-			if ( get_current_blog_id() === (int) $blog_id && ! ms_is_switched() ) {
+			if ( get_current_blog_id() === (int) $blog_id && ! ( is_multisite() && ms_is_switched() ) ) {
 				self::run( $item );
 				continue;
 			}

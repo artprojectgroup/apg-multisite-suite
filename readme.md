@@ -1,6 +1,6 @@
 # APG Multisite Suite
 
-**Versión:** 2.2.0 · **Requiere:** WordPress 6.6, PHP 7.4 · **Licencia:** GPL v3 o posterior
+**Versión:** 2.2.1 · **Requiere:** WordPress 6.6, PHP 7.4 · **Licencia:** GPL v3 o posterior
 
 Enlaza los sitios de tu red WordPress Multisite: medios compartidos, usuarios sincronizados, un idioma por sitio con su selector de idioma, clonado y entorno de pruebas.
 
@@ -58,6 +58,10 @@ Enlaza los sitios de tu red WordPress Multisite: medios compartidos, usuarios si
 En [nuestra documentación](https://artprojectgroup.es/documentacion/apg-multisite-suite), con las funciones de la versión Pro marcadas. [En inglés](https://artprojectgroup.com/documentation/apg-multisite-suite).
 
 ## Registro de cambios
+
+### 2.2.1
+
+- Corregido: en una web sola con WooCommerce, guardar un producto o cambiar su stock daba un error fatal.
 
 ### 2.2.0
 

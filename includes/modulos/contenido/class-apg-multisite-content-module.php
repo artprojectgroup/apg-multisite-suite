@@ -1062,7 +1062,7 @@ class APG_Multisite_Content_Module extends APG_Multisite_Module {
 	 * @param WP_Post $before  The post before.
 	 */
 	public function translation_saved( $post_id, $after, $before ) {
-		if ( ms_is_switched() || ! get_current_user_id() || wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || wp_doing_cron() ) {
+		if ( ( is_multisite() && ms_is_switched() ) || ! get_current_user_id() || wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || wp_doing_cron() ) {
 			return;
 		}
 		// Only when its text changed: sending it to the trash or a quick edit of its status is
@@ -1175,7 +1175,7 @@ class APG_Multisite_Content_Module extends APG_Multisite_Module {
 		}
 		// Saved from another site (a translation published by code, a mirrored status): here the
 		// permalinks are those of the request, so the site computes it itself on its next visit.
-		if ( ms_is_switched() ) {
+		if ( ( is_multisite() && ms_is_switched() ) ) {
 			APG_Multisite_Cloner::schedule_url_refresh( 'post', $post_id );
 			return;
 		}
@@ -1194,7 +1194,7 @@ class APG_Multisite_Content_Module extends APG_Multisite_Module {
 		if ( ! APG_Multisite_Translations::get_group( get_current_blog_id(), 'term', $term_id ) ) {
 			return;
 		}
-		if ( ms_is_switched() ) {
+		if ( ( is_multisite() && ms_is_switched() ) ) {
 			APG_Multisite_Cloner::schedule_url_refresh( 'term', $term_id );
 			return;
 		}
@@ -1207,7 +1207,7 @@ class APG_Multisite_Content_Module extends APG_Multisite_Module {
 	 * settings.
 	 */
 	public function schedule_full_refresh() {
-		if ( ! ms_is_switched() ) {
+		if ( ! ( is_multisite() && ms_is_switched() ) ) {
 			update_option( self::REFRESH_OPTION, 0, false );
 		}
 	}
@@ -1217,7 +1217,7 @@ class APG_Multisite_Content_Module extends APG_Multisite_Module {
 	 * full refresh. Runs on every request until there is nothing left, a few objects at a time.
 	 */
 	public function process_pending_urls() {
-		if ( ms_is_switched() || wp_installing() ) {
+		if ( ( is_multisite() && ms_is_switched() ) || wp_installing() ) {
 			return;
 		}
 

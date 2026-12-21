@@ -1,7 +1,7 @@
 <?php
 /*
 Plugin Name: APG Multisite Suite
-Version: 2.2.0
+Version: 2.2.1
 Plugin URI: https://artprojectgroup.es/plugins-para-wordpress/apg-multisite-suite
 Description: Link the sites of your Multisite network: shared media, synced users, translations with a language switcher, linked WooCommerce products and cloning.
 Author URI: https://artprojectgroup.es
@@ -26,7 +26,7 @@ defined( 'ABSPATH' ) || exit;
 
 // Define constants.
 define( 'APG_MULTISITE_DIRECCION', plugin_basename( __FILE__ ) );
-define( 'APG_MULTISITE_VERSION', '2.2.0' );
+define( 'APG_MULTISITE_VERSION', '2.2.1' );
 define( 'APG_MULTISITE_FILE', __FILE__ );
 define( 'APG_MULTISITE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'APG_MULTISITE_URL', plugin_dir_url( __FILE__ ) );

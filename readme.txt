@@ -3,7 +3,7 @@ Contributors: artprojectgroup
 Tags: multisite, multilingual, translation, media, network
 Requires at least: 6.6
 Tested up to: 7.2
-Stable tag: 2.2.0
+Stable tag: 2.2.1
 Requires PHP: 7.4
 License: GNU General Public License v3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -58,6 +58,9 @@ In [our documentation](https://artprojectgroup.es/documentacion/apg-multisite-su
 Nothing is deleted. Give each site its own copy of the shared files first, from the Media tab, so every site keeps its uploads without the plugin.
 
 == Changelog ==
+= 2.2.1 =
+* Fixed: on a single website with WooCommerce, saving a product or changing its stock gave a fatal error.
+
 = 2.2.0 =
 * New: language switcher block inside the Navigation block of block themes.
 * New: the settings copy also copies the navigation menus of block themes, and a clone without content keeps the templates, global styles, fonts and menus of the source.
