@@ -408,9 +408,11 @@ class APG_Multisite_Staging_Creator {
 		);
 
 		if ( ! empty( $staging->data['anonymize'] ) && class_exists( 'APG_Backup_Anonimizar' ) ) {
-			// Only the tables of the staging; on a network, never the users, which are shared.
+			// Only the tables of the staging; on a network, never the users, which are shared. Posts
+			// for the note of the customer, wc_orders_meta for the address indexes of HPOS and the
+			// item meta for coupon_data: an older APG Backup Suite just skips what it does not know.
 			$only = array();
-			foreach ( array( 'comments', 'postmeta', 'wc_orders', 'wc_order_addresses', 'wc_customer_lookup' ) as $table ) {
+			foreach ( array( 'comments', 'posts', 'postmeta', 'wc_orders', 'wc_orders_meta', 'wc_order_addresses', 'woocommerce_order_itemmeta', 'wc_customer_lookup' ) as $table ) {
 				$only[] = $prefix . $table;
 			}
 			if ( 'single' === $staging->kind ) {
@@ -423,6 +425,14 @@ class APG_Multisite_Staging_Creator {
 				$job['error'] = $error->getMessage();
 				return $job;
 			}
+			// The transactions of the payments, which APG Backup Suite keeps: with them a refund
+			// tried in the staging would be a real one.
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.SlowDBQuery -- Tables of the staging, by its prefix.
+			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $prefix . 'wc_orders' ) ) ) ) {
+				$wpdb->query( "UPDATE `{$prefix}wc_orders` SET transaction_id = '' WHERE transaction_id <> ''" );
+			}
+			$wpdb->query( "UPDATE `{$prefix}postmeta` SET meta_value = '' WHERE meta_key = '_transaction_id' AND meta_value <> ''" );
+			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.SlowDBQuery
 		}
 
 		$job['step']  = 'photos';

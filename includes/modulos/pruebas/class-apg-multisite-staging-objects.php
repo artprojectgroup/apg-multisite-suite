@@ -253,7 +253,7 @@ class APG_Multisite_Staging_Objects {
 		foreach ( $tables as $table ) {
 			$suffix = substr( (string) $table, strlen( $prefix ) );
 			// Tables of other sites of the network (wp_2_…) and of the plugin itself stay out.
-			if ( '' === $suffix || in_array( $suffix, $own, true ) || preg_match( '/^\d+_/', $suffix ) || 0 === strpos( $suffix, 'apg_multisite_' ) || 0 === strpos( $suffix, 'apgtmp_' ) || 0 === strpos( $suffix, 'apgold_' ) || 0 === strpos( $suffix, 'apgbak_' ) ) {
+			if ( '' === $suffix || in_array( $suffix, $own, true ) || preg_match( '/^\d+_/', $suffix ) || 0 === strpos( $suffix, 'apg_multisite_' ) || 0 === strpos( $suffix, 'apgtmp_' ) || 0 === strpos( $suffix, 'apgold_' ) || 0 === strpos( $suffix, 'apgbak_' ) || 0 === strpos( $suffix, 'apgmsanon' ) ) {
 				continue;
 			}
 			$others[] = $suffix;

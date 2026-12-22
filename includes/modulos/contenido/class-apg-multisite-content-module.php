@@ -837,7 +837,7 @@ class APG_Multisite_Content_Module extends APG_Multisite_Module {
 
 
 			case 'switcher':
-				$options['menu_locations']  = $this->input_list( $input, 'menu_locations', array_keys( $this->get_menu_location_choices() ) );
+				$options['menu_locations']  = $this->input_list_keeping( $input, 'menu_locations', array_keys( $this->get_menu_location_choices() ), $options );
 				$options['menu_style']      = $this->input_choice( $input, 'menu_style', array( 'dropdown', 'inline' ), 'dropdown' );
 				$options['switcher_style']  = $this->input_choice( $input, 'switcher_style', array_keys( APG_Multisite_Switcher::style_choices() ), 'dropdown' );
 				$options['switcher_footer'] = $this->input_choice( $input, 'switcher_footer', array_merge( array( '' ), array_keys( APG_Multisite_Switcher::style_choices() ) ), '' );
@@ -855,7 +855,7 @@ class APG_Multisite_Content_Module extends APG_Multisite_Module {
 				break;
 
 			default:
-				$options['post_types'] = $this->input_list( $input, 'post_types', wp_list_pluck( self::editable_post_types(), 'name' ) );
+				$options['post_types'] = $this->input_list_keeping( $input, 'post_types', wp_list_pluck( self::editable_post_types(), 'name' ), $options );
 				$options['status']     = $this->input_choice( $input, 'status', array( 'draft', 'same' ), 'draft' );
 				$options['hreflang']   = $this->input_yes_no( $input, 'hreflang' );
 				$options['canonical']  = $this->input_yes_no( $input, 'canonical' );

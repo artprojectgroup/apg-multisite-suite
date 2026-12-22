@@ -1,7 +1,7 @@
 <?php
 /*
 Plugin Name: APG Multisite Suite
-Version: 2.2.1
+Version: 2.3.0
 Plugin URI: https://artprojectgroup.es/plugins-para-wordpress/apg-multisite-suite
 Description: Link the sites of your Multisite network: shared media, synced users, translations with a language switcher, linked WooCommerce products and cloning.
 Author URI: https://artprojectgroup.es
@@ -26,7 +26,7 @@ defined( 'ABSPATH' ) || exit;
 
 // Define constants.
 define( 'APG_MULTISITE_DIRECCION', plugin_basename( __FILE__ ) );
-define( 'APG_MULTISITE_VERSION', '2.2.1' );
+define( 'APG_MULTISITE_VERSION', '2.3.0' );
 define( 'APG_MULTISITE_FILE', __FILE__ );
 define( 'APG_MULTISITE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'APG_MULTISITE_URL', plugin_dir_url( __FILE__ ) );
@@ -73,6 +73,9 @@ if ( ! apg_multisite_prefijo_al_dia() ) {
 
 // Links, notices and styles of the plugin screens, common to both versions.
 require_once APG_MULTISITE_PATH . 'includes/admin/funciones-comunes.php';
+// Encryption key shared by the APG plugins, in wp-content/apg-claves/: it survives a rotation of the
+// salts of wp-config.php. Loaded before the machine translation, which encrypts its keys with it.
+require_once APG_MULTISITE_PATH . 'includes/admin/clave-compartida.php';
 
 
 /*

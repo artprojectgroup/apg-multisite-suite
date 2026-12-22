@@ -39,9 +39,16 @@ final class APG_Multisite_MT {
 	const RESULT_TRANSIENT = 'apg_multisite_mt_result_';
 
 	/**
-	 * Prefix of an encrypted value.
+	 * Prefix of a value encrypted with the key derived from the salts of wp-config.php: the one
+	 * written before 2.3.0. Still read, and rewritten with the local key as soon as it opens.
 	 */
 	const CIPHER_PREFIX = 'apgenc1:';
+
+	/**
+	 * Prefix of a value encrypted with the key shared by the APG plugins
+	 * (includes/admin/clave-compartida.php), followed by the id of the key: `apgenc2|<id>|<base64>`.
+	 */
+	const LOCAL_PREFIX = 'apgenc2|';
 
 	/**
 	 * Default settings.
@@ -291,7 +298,8 @@ final class APG_Multisite_MT {
 	}
 
 	/**
-	 * Key of the cipher, from the salts of WordPress (the same on every site of the network).
+	 * Key of the old cipher, from the salts of WordPress (the same on every site of the network).
+	 * Only to read what was written before 2.3.0, and to write when the local key cannot be kept.
 	 *
 	 * @return string
 	 */
@@ -300,46 +308,258 @@ final class APG_Multisite_MT {
 	}
 
 	/**
-	 * Encrypts a secret. Without OpenSSL it is kept as it is, like any other option.
+	 * Encrypts a secret.
+	 *
+	 * First with the key shared by the APG plugins, kept in wp-content/apg-claves/: rotating the
+	 * salts of wp-config.php (a security sweep, a scare) does not touch it. With the old key,
+	 * derived from the salts, that made every saved key unreadable and machine translation
+	 * stopped without a word. The salts are still used when the local key could not be written
+	 * to disk (read-only wp-content): never with a key that only lived in memory. When it
+	 * cannot be encrypted at all (PHP without OpenSSL) it returns '' and the key is NOT
+	 * saved: a key kept in clear in the database is readable by anyone who gets a copy of it.
+	 * The way out is the constant of wp-config.php, which is never stored.
 	 *
 	 * @param string $value Secret.
-	 * @return string
+	 * @return string Encrypted value, or '' when it could not be encrypted.
 	 */
 	public static function encrypt( $value ) {
 		$value = (string) $value;
 		if ( '' === $value || ! function_exists( 'openssl_encrypt' ) ) {
-			return $value;
+			return '';
 		}
-		$iv     = random_bytes( 12 );
-		$tag    = '';
-		$cipher = openssl_encrypt( $value, 'aes-256-gcm', self::cipher_key(), OPENSSL_RAW_DATA, $iv, $tag );
-		if ( false === $cipher ) {
-			return $value;
+		$local = apg_multisite_clave_local( true );
+		if ( ! empty( $local ) ) {
+			$sealed = self::seal( $value, $local['clave'] );
+			if ( '' !== $sealed ) {
+				return self::LOCAL_PREFIX . $local['id'] . '|' . $sealed;
+			}
 		}
+		$sealed = self::seal( $value, self::cipher_key() );
 
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Binary cipher text stored in an option.
-		return self::CIPHER_PREFIX . base64_encode( $iv . $tag . $cipher );
+		return '' === $sealed ? '' : self::CIPHER_PREFIX . $sealed;
 	}
 
 	/**
-	 * Decrypts a secret.
+	 * Encrypts a value with a key.
+	 *
+	 * @param string $value Value.
+	 * @param string $key   Raw key of 32 bytes.
+	 * @return string Base64 of iv|tag|cipher text, or '' when it could not be encrypted.
+	 */
+	private static function seal( $value, $key ) {
+		$iv     = random_bytes( 12 );
+		$tag    = '';
+		$cipher = openssl_encrypt( (string) $value, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag );
+		if ( false === $cipher ) {
+			return '';
+		}
+
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Binary cipher text stored in an option.
+		return base64_encode( $iv . $tag . $cipher );
+	}
+
+	/**
+	 * Opens a value sealed by seal().
+	 *
+	 * @param string $sealed Base64 of iv|tag|cipher text.
+	 * @param string $key    Raw key.
+	 * @return string|false The value, or false when it does not open.
+	 */
+	private static function unseal( $sealed, $key ) {
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Binary cipher text stored in an option.
+		$raw = base64_decode( (string) $sealed, true );
+		if ( false === $raw || strlen( $raw ) <= 28 ) {
+			return false;
+		}
+
+		return openssl_decrypt( substr( $raw, 28 ), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr( $raw, 0, 12 ), substr( $raw, 12, 16 ) );
+	}
+
+	/**
+	 * Decrypts a secret: its value, or '' when there is none or it cannot be read. To tell those
+	 * two apart, open().
 	 *
 	 * @param string $value Stored value.
 	 * @return string
 	 */
 	public static function decrypt( $value ) {
-		$value = (string) $value;
-		if ( 0 !== strpos( $value, self::CIPHER_PREFIX ) || ! function_exists( 'openssl_decrypt' ) ) {
-			return $value;
-		}
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Binary cipher text stored in an option.
-		$raw = (string) base64_decode( substr( $value, strlen( self::CIPHER_PREFIX ) ) );
-		if ( strlen( $raw ) < 29 ) {
-			return '';
-		}
-		$plain = openssl_decrypt( substr( $raw, 28 ), 'aes-256-gcm', self::cipher_key(), OPENSSL_RAW_DATA, substr( $raw, 0, 12 ), substr( $raw, 12, 16 ) );
+		$opened = self::open( $value );
 
-		return false === $plain ? '' : $plain;
+		return $opened['value'];
+	}
+
+	/**
+	 * Opens a stored secret saying how it went, not only what came out: answering '' both for
+	 * "nothing saved" and for "saved, but it cannot be read" is what left machine translation
+	 * silently off after a rotation of the salts.
+	 *
+	 * States:
+	 *   empty      Nothing saved.
+	 *   plain      Saved without encryption (a server without OpenSSL).
+	 *   local      Opened with the key shared by the APG plugins.
+	 *   salts      Opened with the old key, from the salts: to be rewritten with the local one.
+	 *   unreadable There is a sealed value and it does not open: the salts changed, or the file
+	 *              of keys is gone. It is NEVER overwritten by the plugin: if the file comes
+	 *              back, the key comes back with it.
+	 *
+	 * @param string $value Stored value.
+	 * @return array array( 'state' => string, 'value' => string )
+	 */
+	public static function open( $value ) {
+		$value      = (string) $value;
+		$unreadable = array(
+			'state' => 'unreadable',
+			'value' => '',
+		);
+		if ( '' === $value ) {
+			return array(
+				'state' => 'empty',
+				'value' => '',
+			);
+		}
+		$local = 0 === strpos( $value, self::LOCAL_PREFIX );
+		if ( ! $local && 0 !== strpos( $value, self::CIPHER_PREFIX ) ) {
+			return array(
+				'state' => 'plain',
+				'value' => $value,
+			);
+		}
+		if ( ! function_exists( 'openssl_decrypt' ) ) {
+			return $unreadable;
+		}
+		if ( $local ) {
+			$parts = explode( '|', substr( $value, strlen( self::LOCAL_PREFIX ) ), 2 );
+			$key   = 2 === count( $parts ) && '' !== $parts[0] ? apg_multisite_clave_local_por_id( $parts[0] ) : '';
+			$plain = '' !== $key ? self::unseal( $parts[1], $key ) : false;
+
+			return is_string( $plain ) ? array(
+				'state' => 'local',
+				'value' => $plain,
+			) : $unreadable;
+		}
+		$plain = self::unseal( substr( $value, strlen( self::CIPHER_PREFIX ) ), self::cipher_key() );
+
+		return is_string( $plain ) ? array(
+			'state' => 'salts',
+			'value' => $plain,
+		) : $unreadable;
+	}
+
+	/**
+	 * Saved keys that cannot be read, as provider label => field labels. The fields set with a
+	 * constant in wp-config.php are left out: those are the ones used.
+	 *
+	 * @return array
+	 */
+	public static function unreadable_secrets() {
+		$settings = self::settings();
+		$found    = array();
+		foreach ( (array) $settings['providers'] as $id => $stored ) {
+			$provider = self::get( (string) $id, array() );
+			if ( ! $provider || ! is_array( $stored ) ) {
+				continue;
+			}
+			foreach ( $provider->fields() as $key => $field ) {
+				if ( isset( $field['type'] ) && 'secret' === $field['type'] && isset( $stored[ $key ] ) && ! defined( self::constant_name( (string) $id, $key ) )
+					&& 'unreadable' === self::open( (string) $stored[ $key ] )['state'] ) {
+					$found[ $provider->label() ][] = $field['label'];
+				}
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * Rewrites with the local key the secrets that still open with the salts (or were saved
+	 * without encryption), as soon as somebody enters the dashboard. This is the move that has to
+	 * happen BEFORE the next rotation of the salts: after it there is nothing left to read.
+	 * Nothing is written when the local key cannot be kept, and an unreadable secret is left as
+	 * it is.
+	 */
+	public static function migrate_secrets() {
+		// admin_init also runs for admin-ajax.php and admin-post.php without a session: the move
+		// waits for somebody who manages the network, so a visitor can never set it off.
+		if ( wp_doing_ajax() || ! current_user_can( is_multisite() ? 'manage_network_options' : 'manage_options' ) ) {
+			return;
+		}
+		$stored = get_site_option( self::OPTION, array() );
+		if ( ! is_array( $stored ) || empty( $stored['providers'] ) || ! is_array( $stored['providers'] ) || ! function_exists( 'openssl_encrypt' ) ) {
+			return;
+		}
+		$changed = false;
+		foreach ( $stored['providers'] as $id => $values ) {
+			$provider = is_array( $values ) ? self::get( (string) $id, array() ) : null;
+			if ( ! $provider ) {
+				continue;
+			}
+			foreach ( $provider->fields() as $key => $field ) {
+				if ( ! isset( $field['type'], $values[ $key ] ) || 'secret' !== $field['type'] ) {
+					continue;
+				}
+				$opened = self::open( (string) $values[ $key ] );
+				if ( ! in_array( $opened['state'], array( 'salts', 'plain' ), true ) ) {
+					continue;
+				}
+				// Only with a local key that is on disk: re-encrypting with the salts again
+				// would change nothing.
+				$local = apg_multisite_clave_local( true );
+				if ( empty( $local ) ) {
+					return;
+				}
+				$again = self::encrypt( $opened['value'] );
+				if ( 0 === strpos( $again, self::LOCAL_PREFIX ) ) {
+					$stored['providers'][ $id ][ $key ] = $again;
+					$changed                            = true;
+				}
+			}
+		}
+		if ( $changed ) {
+			update_site_option( self::OPTION, $stored );
+		}
+	}
+
+	/**
+	 * Notice in the network admin when a saved key cannot be read: machine translation does not
+	 * translate with that provider, and before this it said nothing.
+	 */
+	public static function unreadable_notice() {
+		if ( ! current_user_can( 'manage_network_options' ) ) {
+			return;
+		}
+		if ( apg_multisite_claves_fichero_ilegible() ) {
+			wp_admin_notice(
+				sprintf(
+					/* translators: %s: path of the file of keys. */
+					__( 'APG Multisite Suite cannot read the file of keys shared by the APG plugins, %s. It is not replaced, so that the other APG plugins do not lose their keys: check its permissions. Until it can be read, the keys of machine translation are encrypted with the security keys of wp-config.php, and changing those keys would make them unreadable.', 'apg-multisite-suite' ),
+					'<code>' . esc_html( str_replace( ABSPATH, '', apg_multisite_claves_ruta() ) ) . '</code>'
+				),
+				array(
+					'type'           => 'warning',
+					'paragraph_wrap' => true,
+				)
+			);
+		}
+		$found = self::unreadable_secrets();
+		if ( ! $found ) {
+			return;
+		}
+		$lines = array();
+		foreach ( $found as $provider => $fields ) {
+			$lines[] = $provider . ' (' . implode( ', ', $fields ) . ')';
+		}
+		wp_admin_notice(
+			sprintf(
+				/* translators: 1: providers and their fields, 2: link to the settings. */
+				__( 'APG Multisite Suite cannot read the saved keys of machine translation: %1$s. The security keys of wp-config.php have probably changed, and those providers do not translate until the keys are written again in %2$s.', 'apg-multisite-suite' ),
+				esc_html( implode( '; ', $lines ) ),
+				'<a href="' . esc_url( APG_Multisite_Settings::get_page_url( 'content', 'machine' ) ) . '">' . esc_html__( 'Machine translation', 'apg-multisite-suite' ) . '</a>'
+			),
+			array(
+				'type'           => 'error',
+				'paragraph_wrap' => true,
+			)
+		);
 	}
 
 	/**
@@ -426,7 +646,18 @@ final class APG_Multisite_MT {
 						unset( $next[ $key ] );
 						$changed = true;
 					} elseif ( isset( $sent[ $key ] ) && '' !== trim( (string) $sent[ $key ] ) ) {
-						$next[ $key ]   = self::encrypt( trim( sanitize_text_field( (string) $sent[ $key ] ) ) );
+						$sealed = self::encrypt( trim( sanitize_text_field( (string) $sent[ $key ] ) ) );
+						if ( '' === $sealed ) {
+							// Never in clear: the provider keeps what it had and the notice says
+							// how to set the key without saving it.
+							$failed[ $id ] = sprintf(
+								/* translators: %s: constant of wp-config.php. */
+								__( 'this server cannot encrypt keys (PHP without OpenSSL), so the key has not been saved. Set it in wp-config.php with the constant %s, or ask your hosting to enable OpenSSL.', 'apg-multisite-suite' ),
+								self::constant_name( $id, $key )
+							);
+							continue 2;
+						}
+						$next[ $key ]   = $sealed;
 						$changed        = true;
 						$resent[ $key ] = true;
 					}
@@ -514,3 +745,6 @@ final class APG_Multisite_MT {
 		return $messages;
 	}
 }
+
+add_action( 'admin_init', array( 'APG_Multisite_MT', 'migrate_secrets' ) );
+add_action( 'network_admin_notices', array( 'APG_Multisite_MT', 'unreadable_notice' ) );

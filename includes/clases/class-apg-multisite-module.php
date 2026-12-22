@@ -281,6 +281,17 @@ abstract class APG_Multisite_Module {
 		$options  = $this->get_options();
 		$selected = isset( $options[ $key ] ) ? array_map( 'strval', (array) $options[ $key ] ) : array();
 		$field_id = $this->field_id( $key );
+		// Stored values that are not offered right now (a role or a post type of a deactivated plugin)
+		// are shown, selected, as "(not available now)": hidden, they could not be removed, and in a
+		// list that grants access (who enters the test environment) that would be a grant nobody sees.
+		$offered = array();
+		foreach ( $choices as $choice => $choice_label ) {
+			$offered = array_merge( $offered, is_array( $choice_label ) ? array_map( 'strval', array_keys( $choice_label ) ) : array( (string) $choice ) );
+		}
+		foreach ( array_diff( $selected, $offered, array( '' ) ) as $stale ) {
+			/* translators: %s: stored value, such as a role of a deactivated plugin. */
+			$choices[ $stale ] = sprintf( __( '%s (not available now)', 'apg-multisite-suite' ), $stale );
+		}
 		?>
 		<tr>
 			<th scope="row"><label for="<?php echo esc_attr( $field_id ); ?>"><?php echo esc_html( $label ); ?></label></th>
@@ -388,5 +399,71 @@ abstract class APG_Multisite_Module {
 	protected function input_list( array $input, $key, array $choices ) {
 		$values = isset( $input[ $key ] ) && is_array( $input[ $key ] ) ? array_map( 'strval', $input[ $key ] ) : array();
 		return array_values( array_intersect( $values, array_map( 'strval', $choices ) ) );
+	}
+
+	/**
+	 * Like input_list(), but keeps the stored values that are not offered right now.
+	 *
+	 * The choices of these lists come from what exists at the moment: post types and roles of
+	 * active plugins, menu locations of the themes, stores with WooCommerce. A value that is not
+	 * offered had no option, so it never arrived in the request: saving the form while a plugin is
+	 * deactivated or a theme is switched erased it without anybody removing it. Now
+	 * render_multiselect_row() shows those values as "(not available now)", so the request says
+	 * what to keep: a stored value is accepted when it comes back and removed when it does not,
+	 * like any other. A list that is not in the request at all was not on the screen, and is
+	 * left as it was. Whoever reads the list still checks it against what exists.
+	 *
+	 * @param array  $input   Submitted values.
+	 * @param string $key     Setting key.
+	 * @param array  $choices Allowed values.
+	 * @param array  $options Current module settings.
+	 * @return array
+	 */
+	protected function input_list_keeping( array $input, $key, array $choices, array $options ) {
+		$choices = array_map( 'strval', $choices );
+		$stored  = isset( $options[ $key ] ) && is_array( $options[ $key ] ) ? array_map( 'strval', $options[ $key ] ) : array();
+
+		if ( ! isset( $input[ $key ] ) ) {
+			return $stored;
+		}
+
+		return array_values( array_unique( $this->input_list( $input, $key, array_merge( $choices, $stored ) ) ) );
+	}
+
+	/**
+	 * Choices of a selector plus the stored value when it is not offered right now.
+	 *
+	 * A selector always sends something: without its stored option the browser would send the
+	 * first one, and saving would replace a role of a deactivated plugin without anybody choosing
+	 * another. Shown as "(not available now)", it travels back unchanged. Goes with
+	 * input_choice_keeping().
+	 *
+	 * @param array  $choices Value => label.
+	 * @param string $stored  Stored value.
+	 * @return array
+	 */
+	protected static function choices_keeping( array $choices, $stored ) {
+		$stored = (string) $stored;
+		if ( '' !== $stored && ! array_key_exists( $stored, $choices ) ) {
+			/* translators: %s: stored value, such as a role of a deactivated plugin. */
+			$choices[ $stored ] = sprintf( __( '%s (not available now)', 'apg-multisite-suite' ), $stored );
+		}
+		return $choices;
+	}
+
+	/**
+	 * Like input_choice(), but also accepts the stored value, which choices_keeping() keeps on
+	 * the selector while it is not offered.
+	 *
+	 * @param array  $input    Submitted values.
+	 * @param string $key      Setting key.
+	 * @param array  $choices  Allowed values.
+	 * @param string $fallback Value when the submitted one is not allowed.
+	 * @param string $stored   Stored value.
+	 * @return string
+	 */
+	protected function input_choice_keeping( array $input, $key, array $choices, $fallback, $stored ) {
+		$stored = (string) $stored;
+		return $this->input_choice( $input, $key, '' !== $stored ? array_merge( $choices, array( $stored ) ) : $choices, $fallback );
 	}
 }

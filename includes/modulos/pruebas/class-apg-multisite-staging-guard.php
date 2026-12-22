@@ -761,7 +761,7 @@ class APG_Multisite_Staging_Guard {
 	public static function backup_tables( $tables ) {
 		global $wpdb;
 
-		$prefixes = array( $wpdb->base_prefix . 'apgtmp_', $wpdb->base_prefix . 'apgold_', $wpdb->base_prefix . 'apgbak_', $wpdb->base_prefix . 'apg_multisite_staging_journal' );
+		$prefixes = array( $wpdb->base_prefix . 'apgtmp_', $wpdb->base_prefix . 'apgold_', $wpdb->base_prefix . 'apgbak_', $wpdb->base_prefix . 'apgmsanon', $wpdb->base_prefix . 'apg_multisite_staging_journal' );
 		if ( is_multisite() && APG_Multisite_Upgrades::table_exists( APG_Multisite_Staging_Store::table() ) ) {
 			foreach ( APG_Multisite_Staging_Store::query() as $staging ) {
 				if ( $staging->staging_blog > 1 ) {

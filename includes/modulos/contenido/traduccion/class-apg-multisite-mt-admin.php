@@ -126,10 +126,26 @@ final class APG_Multisite_MT_Admin {
 								<?php if ( $fixed ) : ?>
 									<p><em><?php echo esc_html( sprintf( /* translators: %s: constant. */ __( 'Set in wp-config.php (%s).', 'apg-multisite-suite' ), $constant ) ); ?></em></p>
 								<?php elseif ( 'secret' === $type ) : ?>
-									<?php $saved = isset( $config[ $key ] ) && '' !== $config[ $key ]; ?>
-									<input type="password" autocomplete="new-password" class="regular-text" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( self::name( 'providers', $id, $key ) ); ?>" value="" placeholder="<?php echo $saved ? esc_attr__( 'Saved: leave it empty to keep it', 'apg-multisite-suite' ) : ''; ?>" />
+									<?php
+									$raw        = APG_Multisite_MT::settings()['providers'][ $id ][ $key ] ?? '';
+									$unreadable = 'unreadable' === APG_Multisite_MT::open( (string) $raw )['state'];
+									$saved      = $unreadable || ( isset( $config[ $key ] ) && '' !== $config[ $key ] );
+									?>
+									<input type="password" autocomplete="new-password" class="regular-text" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( self::name( 'providers', $id, $key ) ); ?>" value="" placeholder="<?php echo $saved && ! $unreadable ? esc_attr__( 'Saved: leave it empty to keep it', 'apg-multisite-suite' ) : ''; ?>"<?php echo $unreadable ? ' aria-describedby="' . esc_attr( $field_id . '-unreadable' ) . '"' : ''; ?> />
 									<?php if ( $saved ) : ?>
 										<label><input type="checkbox" name="<?php echo esc_attr( self::name( 'providers', $id, $key . '_remove' ) ); ?>" value="1" /> <?php esc_html_e( 'Remove it', 'apg-multisite-suite' ); ?></label>
+									<?php endif; ?>
+									<?php if ( $unreadable ) : ?>
+										<?php
+										wp_admin_notice(
+											esc_html__( 'There is a saved key, but it cannot be read: the security keys of wp-config.php have probably changed. Write it again; until then this provider does not translate.', 'apg-multisite-suite' ),
+											array(
+												'type'               => 'error',
+												'id'                 => $field_id . '-unreadable',
+												'additional_classes' => array( 'inline' ),
+											)
+										);
+										?>
 									<?php endif; ?>
 								<?php elseif ( 'model' === $type ) : ?>
 									<?php $models = APG_Multisite_MT::models( $id ); ?>

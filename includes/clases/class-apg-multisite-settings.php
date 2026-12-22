@@ -354,7 +354,12 @@ final class APG_Multisite_Settings {
 			$this->render_switched_off_notice( $tab );
 			?>
 			<p><?php esc_html_e( 'Link the sites of your WordPress Multisite network: shared media, synchronised users, translated and cloned content with a language switcher, linked WooCommerce products, settings copy and site cloning.', 'apg-multisite-suite' ); ?></p>
-			<?php require APG_MULTISITE_PATH . 'includes/cuadro-informacion.php'; ?>
+			<?php
+			$marca = false;
+			if ( ! $marca ) {
+				require APG_MULTISITE_PATH . 'includes/cuadro-informacion.php';
+			}
+			?>
 			<div id="formulario">
 				<?php $this->render_header(); ?>
 				<?php

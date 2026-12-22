@@ -36,6 +36,7 @@ class APG_Multisite_Staging_Runner {
 		'create'  => 'creating',
 		'push'    => 'pushing',
 		'refresh' => 'refreshing',
+		'orders'  => 'refreshing',
 		'delete'  => 'deleting',
 		'reset'   => 'creating',
 	);
@@ -54,7 +55,7 @@ class APG_Multisite_Staging_Runner {
 	 * @param object|null $staging Staging (the whole network has its own class).
 	 * @return string
 	 */
-	private static function handler( $task, $staging = null ) {
+	public static function handler( $task, $staging = null ) {
 		// The free version only creates, resets and deletes: compare, push and refresh are Pro.
 		return 'APG_Multisite_Staging_Creator';
 	}

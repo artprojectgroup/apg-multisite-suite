@@ -12,6 +12,10 @@
  * Everything goes by the prefixes of the plugin (apg_multisite_, and apg_linked_ of its first
  * versions), so nothing of another plugin is touched and nothing of this one is forgotten.
  *
+ * wp-content/apg-claves/ is NOT deleted, on purpose: it holds the encryption key shared by every
+ * APG plugin (includes/admin/clave-compartida.php). Removing it when one of them is uninstalled
+ * would leave the saved secrets of the others unreadable. Do not "fix" this.
+ *
  * @package APG_Multisite_Suite
  */
 

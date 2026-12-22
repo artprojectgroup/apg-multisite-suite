@@ -160,7 +160,7 @@ class APG_Multisite_Users_Module extends APG_Multisite_Module {
 			$this->render_select_row(
 				'role',
 				__( 'Role on the linked sites', 'apg-multisite-suite' ),
-				array( 'same' => __( 'The same role the user has on the site they joined', 'apg-multisite-suite' ) ) + $roles,
+				self::choices_keeping( array( 'same' => __( 'The same role the user has on the site they joined', 'apg-multisite-suite' ) ) + $roles, (string) $this->get_options()['role'] ),
 				__( 'When the role does not exist on a linked site, the default role of that site is used.', 'apg-multisite-suite' )
 			);
 			$this->render_site_roles_row( $roles );
@@ -203,7 +203,7 @@ class APG_Multisite_Users_Module extends APG_Multisite_Module {
 								<td>
 									<select id="<?php echo esc_attr( $field ); ?>" name="<?php echo esc_attr( $this->field_name( 'site_roles' ) . '[' . (int) $site_id . ']' ); ?>" class="apg-multisite-select">
 										<option value=""><?php esc_html_e( 'As set above', 'apg-multisite-suite' ); ?></option>
-										<?php foreach ( $this->site_role_choices( $site_id ) as $slug => $name ) : ?>
+										<?php foreach ( self::choices_keeping( $this->site_role_choices( $site_id ), isset( $current[ $site_id ] ) ? (string) $current[ $site_id ] : '' ) as $slug => $name ) : ?>
 											<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( isset( $current[ $site_id ] ) ? (string) $current[ $site_id ] : '', (string) $slug ); ?>><?php echo esc_html( $name ); ?></option>
 										<?php endforeach; ?>
 									</select>
@@ -261,12 +261,13 @@ class APG_Multisite_Users_Module extends APG_Multisite_Module {
 	public function sanitize_section( $section, array $input, array $options ) {
 		$roles = array_keys( $this->get_role_choices() );
 
-		$options['role']          = $this->input_choice( $input, 'role', array_merge( array( 'same' ), $roles ), 'same' );
-		$options['exclude_roles'] = $this->input_list( $input, 'exclude_roles', $roles );
+		$options['role']          = $this->input_choice_keeping( $input, 'role', array_merge( array( 'same' ), $roles ), 'same', isset( $options['role'] ) ? (string) $options['role'] : '' );
+		$stored_roles             = isset( $options['site_roles'] ) ? (array) $options['site_roles'] : array();
+		$options['exclude_roles'] = $this->input_list_keeping( $input, 'exclude_roles', $roles, $options );
 		$options['site_roles']    = array();
 		$network                  = APG_Multisite_Network::instance();
 		foreach ( isset( $input['site_roles'] ) && is_array( $input['site_roles'] ) ? $input['site_roles'] : array() as $site_id => $role ) {
-			if ( $network->site_exists( absint( $site_id ) ) && array_key_exists( (string) $role, $this->site_role_choices( absint( $site_id ) ) ) ) {
+			if ( $network->site_exists( absint( $site_id ) ) && ( array_key_exists( (string) $role, $this->site_role_choices( absint( $site_id ) ) ) || ( isset( $stored_roles[ absint( $site_id ) ] ) && '' !== (string) $role && (string) $stored_roles[ absint( $site_id ) ] === (string) $role ) ) ) {
 				$options['site_roles'][ absint( $site_id ) ] = (string) $role;
 			}
 		}

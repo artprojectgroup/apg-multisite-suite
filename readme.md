@@ -1,6 +1,6 @@
 # APG Multisite Suite
 
-**Versión:** 2.2.1 · **Requiere:** WordPress 6.6, PHP 7.4 · **Licencia:** GPL v3 o posterior
+**Versión:** 2.3.0 · **Requiere:** WordPress 6.6, PHP 7.4 · **Licencia:** GPL v3 o posterior
 
 Enlaza los sitios de tu red WordPress Multisite: medios compartidos, usuarios sincronizados, un idioma por sitio con su selector de idioma, clonado y entorno de pruebas.
 
@@ -58,6 +58,11 @@ Enlaza los sitios de tu red WordPress Multisite: medios compartidos, usuarios si
 En [nuestra documentación](https://artprojectgroup.es/documentacion/apg-multisite-suite), con las funciones de la versión Pro marcadas. [En inglés](https://artprojectgroup.com/documentation/apg-multisite-suite).
 
 ## Registro de cambios
+
+### 2.3.0
+
+- Corregido: la clave del traductor automático ya no se pierde al cambiar las claves de seguridad de WordPress, nunca se guarda sin cifrar y, si no se puede leer, la pantalla lo avisa.
+- Corregido: guardar los ajustes con un plugin desactivado o con otro tema ya no borra los roles, tipos de contenido, ubicaciones de menú o tiendas que ofrecían; se muestran como «(no disponible ahora)».
 
 ### 2.2.1
 

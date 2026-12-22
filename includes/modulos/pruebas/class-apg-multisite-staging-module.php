@@ -128,8 +128,13 @@ class APG_Multisite_Staging_Module extends APG_Multisite_Module {
 		APG_Multisite_Staging_Neighbours::register();
 		APG_Multisite_Staging_Runner::register();
 		add_action( 'wp_uninitialize_site', array( $this, 'forget_site' ) );
-		add_action( 'wp_ajax_' . self::AJAX_ACTION, array( $this, 'ajax' ) );
-		add_action( 'admin_post_' . self::POST_ACTION, array( $this, 'post_action' ) );
+		// Not from inside the staging of a single website: there manage_options is checked against
+		// the users of the copy, while the stagings are those of production, so an administrator
+		// of the copy only (a designer) could push, undo or bring orders of production.
+		if ( ! ( defined( 'APG_MULTISITE_STAGING' ) && ! is_multisite() ) ) {
+			add_action( 'wp_ajax_' . self::AJAX_ACTION, array( $this, 'ajax' ) );
+			add_action( 'admin_post_' . self::POST_ACTION, array( $this, 'post_action' ) );
+		}
 
 	}
 
@@ -583,6 +588,7 @@ class APG_Multisite_Staging_Module extends APG_Multisite_Module {
 		$id      = isset( $_REQUEST['staging'] ) ? absint( $_REQUEST['staging'] ) : 0;
 		$notice  = array( 'text' => '' );
 		$section = 'environments';
+		$back    = 0;
 
 		switch ( $do ) {
 			case 'link':
@@ -593,7 +599,7 @@ class APG_Multisite_Staging_Module extends APG_Multisite_Module {
 		}
 
 		set_site_transient( self::NOTICE . get_current_user_id(), $notice, MINUTE_IN_SECONDS );
-		wp_safe_redirect( self::screen_url( 0, $section ) );
+		wp_safe_redirect( self::screen_url( $back, $section ) );
 		exit;
 	}
 
@@ -665,7 +671,7 @@ class APG_Multisite_Staging_Module extends APG_Multisite_Module {
 
 		$roles = array_keys( wp_roles()->get_names() );
 
-		$options['roles']      = $this->input_list( $input, 'roles', $roles );
+		$options['roles']      = $this->input_list_keeping( $input, 'roles', $roles, $options );
 		$options['mail']       = $this->input_choice( $input, 'mail', self::MAIL_MODES, 'block' );
 		$options['mail_to']    = isset( $input['mail_to'] ) ? sanitize_email( (string) $input['mail_to'] ) : '';
 		$options['mail_allow'] = self::clean_lines( isset( $input['mail_allow'] ) ? $input['mail_allow'] : '', 'mail' );

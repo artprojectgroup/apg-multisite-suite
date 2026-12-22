@@ -41,7 +41,7 @@ final class APG_Multisite_Backup_Engine {
 	 * Work tables of the plugin, never part of a backup: the copies of the jobs, the tables of a
 	 * restore and the unpacked packages.
 	 */
-	const WORK = array( 'apgtmp_', 'apgold_', 'apgbak_', 'apgr_', 'apgo_', 'apgimp', 'apgdel_' );
+	const WORK = array( 'apgtmp_', 'apgold_', 'apgbak_', 'apgr_', 'apgo_', 'apgimp', 'apgdel_', 'apgmsanon' );
 
 	/**
 	 * Folder of a backup where an import of a package keeps the uploads it replaces.
