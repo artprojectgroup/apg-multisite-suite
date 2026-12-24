@@ -107,7 +107,7 @@ final class APG_Multisite_Health {
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
 		$add(
 			__( 'Database locks', 'apg-multisite-suite' ),
-			'1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 0 )', $lock ) ) && false !== $wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock ) ),
+			apg_multisite_bloquea( $lock, 0 ) && false !== $wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock ) ),
 			__( 'Available: two requests never run the same job at once.', 'apg-multisite-suite' ),
 			__( 'The database does not allow GET_LOCK(): ask your hosting. Without it two requests could run the same job at once.', 'apg-multisite-suite' ),
 			'critical'

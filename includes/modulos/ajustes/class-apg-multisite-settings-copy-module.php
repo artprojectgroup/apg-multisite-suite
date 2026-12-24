@@ -802,8 +802,7 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 	private function update_undo( $change, $check ) {
 		global $wpdb;
 		$lock = $wpdb->base_prefix . self::UNDO_OPTION;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 10 )', $lock ) ) ) {
+		if ( ! apg_multisite_bloquea( $lock, 10 ) ) {
 			return false;
 		}
 		$key = get_current_network_id() . ':' . self::UNDO_OPTION;
@@ -811,8 +810,7 @@ class APG_Multisite_Settings_Copy_Module extends APG_Multisite_Module {
 		update_site_option( self::UNDO_OPTION, call_user_func( $change, $this->get_undo() ) );
 		wp_cache_delete( $key, 'site-options' );
 		$ok = (bool) call_user_func( $check, $this->get_undo() );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock ) );
+		apg_multisite_desbloquea( $lock );
 
 		return $ok;
 	}

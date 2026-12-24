@@ -1096,8 +1096,7 @@ class APG_Multisite_Media_Module extends APG_Multisite_Module {
 	 */
 	public static function lock_group( $site_id, $id ) {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-		$locked = '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 10 )', self::group_lock_name( $site_id, $id ) ) );
+		$locked = apg_multisite_bloquea( self::group_lock_name( $site_id, $id ), 10 );
 		// What another request wrote while this one waited; the original of a copy may be on a
 		// site already deleted, whose tables are gone.
 		if ( $locked && get_site( (int) $site_id ) ) {
@@ -1117,8 +1116,7 @@ class APG_Multisite_Media_Module extends APG_Multisite_Module {
 	 */
 	public static function unlock_group( $site_id, $id ) {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', self::group_lock_name( $site_id, $id ) ) );
+		apg_multisite_desbloquea( self::group_lock_name( $site_id, $id ) );
 	}
 
 	/**

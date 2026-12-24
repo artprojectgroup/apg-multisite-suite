@@ -346,7 +346,7 @@ class APG_Multisite_Installer {
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One conversion at a time.
-		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 0 )', $wpdb->prefix . 'apg_multisite_red' ) ) ) {
+		if ( ! apg_multisite_bloquea( $wpdb->prefix . 'apg_multisite_red', 0 ) ) {
 			return new WP_Error( 'busy', __( 'The conversion is already running.', 'apg-multisite-suite' ) );
 		}
 
@@ -795,7 +795,7 @@ class APG_Multisite_Installer {
 	 */
 	private static function release() {
 		global $wpdb;
-		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $wpdb->prefix . 'apg_multisite_red' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
+		apg_multisite_desbloquea( $wpdb->prefix . 'apg_multisite_red' );
 	}
 
 	/**

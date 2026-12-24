@@ -1,6 +1,6 @@
 # APG Multisite Suite
 
-**Versión:** 2.3.0 · **Requiere:** WordPress 6.6, PHP 7.4 · **Licencia:** GPL v3 o posterior
+**Versión:** 2.3.1 · **Requiere:** WordPress 6.6, PHP 7.4 · **Licencia:** GPL v3 o posterior
 
 Enlaza los sitios de tu red WordPress Multisite: medios compartidos, usuarios sincronizados, un idioma por sitio con su selector de idioma, clonado y entorno de pruebas.
 
@@ -14,7 +14,7 @@ Enlaza los sitios de tu red WordPress Multisite: medios compartidos, usuarios si
 - Lista de sitios con el ID y el icono de cada sitio, su tema y sus plugins activos, su último acceso y una marca en los sitios ocultos a los buscadores.
 - Elige, sitio a sitio, qué plugins pueden activar sus administradores.
 - Grupos de sitios: grupos con nombre para filtrar la lista de sitios, con acciones en lote para añadir o quitar sitios.
-- Columna Activo en en Plugins y Temas de la red, y vista Sin usar de los plugins.
+- Columna Activo en Plugins y Temas de la red, y vista Sin usar de los plugins.
 
 ### Medios
 
@@ -58,6 +58,10 @@ Enlaza los sitios de tu red WordPress Multisite: medios compartidos, usuarios si
 En [nuestra documentación](https://artprojectgroup.es/documentacion/apg-multisite-suite), con las funciones de la versión Pro marcadas. [En inglés](https://artprojectgroup.com/documentation/apg-multisite-suite).
 
 ## Registro de cambios
+
+### 2.3.1
+
+- Corregido: funciona sobre SQLite, como en WordPress Playground: los trabajos ya no esperan a otro que no existe, y el clonado y el entorno de pruebas copian bien las tablas.
 
 ### 2.3.0
 

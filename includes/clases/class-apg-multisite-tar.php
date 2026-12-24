@@ -282,6 +282,15 @@ final class APG_Multisite_Tar {
 	 * @return int
 	 */
 	private static function octal( $field ) {
+		// Base 256 (GNU, also APG Backup Suite): the high bit of the first byte set, then the number
+		// in big-endian binary. It holds sizes beyond the 8 GB of eleven octal digits.
+		if ( '' !== $field && ( ord( $field[0] ) & 0x80 ) ) {
+			$number = ord( $field[0] ) & 0x7f;
+			for ( $i = 1, $length = strlen( $field ); $i < $length; $i++ ) {
+				$number = $number * 256 + ord( $field[ $i ] );
+			}
+			return $number > PHP_INT_MAX ? 0 : (int) $number;
+		}
 		$field = trim( $field, " \0" );
 
 		// A field that is not octal (a file that is not a tar) reads as nothing, without warnings.

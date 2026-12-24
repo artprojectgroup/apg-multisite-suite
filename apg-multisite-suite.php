@@ -1,7 +1,7 @@
 <?php
 /*
 Plugin Name: APG Multisite Suite
-Version: 2.3.0
+Version: 2.3.1
 Plugin URI: https://artprojectgroup.es/plugins-para-wordpress/apg-multisite-suite
 Description: Link the sites of your Multisite network: shared media, synced users, translations with a language switcher, linked WooCommerce products and cloning.
 Author URI: https://artprojectgroup.es
@@ -26,7 +26,7 @@ defined( 'ABSPATH' ) || exit;
 
 // Define constants.
 define( 'APG_MULTISITE_DIRECCION', plugin_basename( __FILE__ ) );
-define( 'APG_MULTISITE_VERSION', '2.3.0' );
+define( 'APG_MULTISITE_VERSION', '2.3.1' );
 define( 'APG_MULTISITE_FILE', __FILE__ );
 define( 'APG_MULTISITE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'APG_MULTISITE_URL', plugin_dir_url( __FILE__ ) );
@@ -64,6 +64,8 @@ function apg_multisite_lang_dir_for_domain( $path, $domain ) {
 }
 add_filter( 'lang_dir_for_domain', 'apg_multisite_lang_dir_for_domain', 10, 2 );
 
+// Named locks and table copies that also work on SQLite (WordPress Playground).
+require_once APG_MULTISITE_PATH . 'includes/admin/base-de-datos.php';
 // The data saved with the previous prefix is moved before anything reads it; while another
 // request is moving it, the plugin sits this one out.
 require_once APG_MULTISITE_PATH . 'includes/admin/prefijo-anterior.php';

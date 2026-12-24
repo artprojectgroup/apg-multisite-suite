@@ -23,7 +23,7 @@ function apg_multisite_prefijo_al_dia() {
 	global $wpdb;
 
 	$lock = $wpdb->base_prefix . 'apg_multisite_prefijo';
-	if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 0 )', $lock ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One request moves the data; the others wait for it.
+	if ( ! apg_multisite_bloquea( $lock, 0 ) ) {
 		return false;
 	}
 
@@ -33,7 +33,7 @@ function apg_multisite_prefijo_al_dia() {
 		apg_multisite_renombra_prefijo();
 	}
 
-	$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Releasing the lock taken above.
+	apg_multisite_desbloquea( $lock );
 
 	return true;
 }

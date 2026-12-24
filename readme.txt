@@ -3,7 +3,7 @@ Contributors: artprojectgroup
 Tags: multisite, multilingual, translation, media, network
 Requires at least: 6.6
 Tested up to: 7.2
-Stable tag: 2.3.0
+Stable tag: 2.3.1
 Requires PHP: 7.4
 License: GNU General Public License v3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -58,6 +58,8 @@ In [our documentation](https://artprojectgroup.es/documentacion/apg-multisite-su
 Nothing is deleted. Give each site its own copy of the shared files first, from the Media tab, so every site keeps its uploads without the plugin.
 
 == Changelog ==
+= 2.3.1 =
+* Fixed: works on SQLite, as in WordPress Playground: jobs no longer wait for one that does not exist, and cloning and the test environment copy the tables.
 = 2.3.0 =
 * Fixed: the key of the machine translator is no longer lost when the security keys of WordPress change, is never saved unencrypted, and if it cannot be read the screen says so.
 * Fixed: saving the settings while a plugin is deactivated or the theme is changed no longer removes the roles, post types, menu locations or stores they offered; they are shown as «(not available now)».

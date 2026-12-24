@@ -217,7 +217,7 @@ final class APG_Multisite_Clone_Jobs {
 	 */
 	public static function get_lock( $name, $wait = 0 ) {
 		global $wpdb;
-		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $wpdb->base_prefix . $name, (int) $wait ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
+		return apg_multisite_bloquea( $wpdb->base_prefix . $name, (int) $wait );
 	}
 
 	/**
@@ -227,7 +227,7 @@ final class APG_Multisite_Clone_Jobs {
 	 */
 	public static function release_lock( $name ) {
 		global $wpdb;
-		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $wpdb->base_prefix . $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
+		apg_multisite_desbloquea( $wpdb->base_prefix . $name );
 	}
 
 	/**

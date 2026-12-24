@@ -230,13 +230,11 @@ final class APG_Multisite_Translate_Site {
 	public static function duplicate( $source, $post_id, $target, $status ) {
 		global $wpdb;
 		$lock = self::lock_name( $target );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 10 )', $lock ) ) ) {
+		if ( ! apg_multisite_bloquea( $lock, 10 ) ) {
 			return new WP_Error( 'busy', __( 'Content is being copied to that site right now. Try again in a moment.', 'apg-multisite-suite' ) );
 		}
 		$result = self::copy_one( (int) $source, (int) $post_id, (int) $target, $status );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock ) );
+		apg_multisite_desbloquea( $lock );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;

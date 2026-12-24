@@ -302,8 +302,7 @@ final class APG_Multisite_Translations {
 	 */
 	private static function lock_groups() {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 10 )', $wpdb->base_prefix . 'apg_multisite_grupos' ) ) ) {
+		if ( ! apg_multisite_bloquea( $wpdb->base_prefix . 'apg_multisite_grupos', 10 ) ) {
 			return false;
 		}
 		self::$cache = array();
@@ -315,8 +314,7 @@ final class APG_Multisite_Translations {
 	 */
 	private static function unlock_groups() {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $wpdb->base_prefix . 'apg_multisite_grupos' ) );
+		apg_multisite_desbloquea( $wpdb->base_prefix . 'apg_multisite_grupos' );
 	}
 
 	/**

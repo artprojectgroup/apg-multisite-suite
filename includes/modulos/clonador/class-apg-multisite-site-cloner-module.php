@@ -1211,8 +1211,7 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 			// nobody creating jobs now): it is not waited for forever.
 			global $wpdb;
 			$started = (int) substr( $existing, strlen( self::OP_PENDING ) + 1 );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-			if ( $started < time() - 10 * MINUTE_IN_SECONDS && '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK( %s )', $wpdb->base_prefix . 'apg_multisite_trabajos_alta' ) ) ) {
+			if ( $started < time() - 10 * MINUTE_IN_SECONDS && apg_multisite_bloqueo_libre( $wpdb->base_prefix . 'apg_multisite_trabajos_alta' ) ) {
 				delete_site_option( 'apg_multisite_op_' . $op );
 				delete_site_option( 'apg_multisite_op_cancel_' . $op );
 				$this->fail( 'lost', __( 'The job was cut off while it was being created. If a new site was created, delete it from the network, and start again.', 'apg-multisite-suite' ) );
@@ -2253,8 +2252,7 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 				return new WP_Error( 'target', __( 'The source site and the site to overwrite cannot be the same.', 'apg-multisite-suite' ) );
 			}
 			// One job at a time on a site: two would mix their tables and undo each other.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
-			if ( APG_Multisite_Clone_Jobs::busy_on( $target ) || '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK( %s )', $wpdb->base_prefix . 'apg_multisite_destino_' . (int) $target ) ) ) {
+			if ( APG_Multisite_Clone_Jobs::busy_on( $target ) || ! apg_multisite_bloqueo_libre( $wpdb->base_prefix . 'apg_multisite_destino_' . (int) $target ) ) {
 				return new WP_Error( 'busy', __( 'Another job is working on that site. Wait until it ends, or cancel it from the job list.', 'apg-multisite-suite' ) );
 			}
 		} else {
@@ -3203,7 +3201,7 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 		$staging = $wpdb->base_prefix . 'apgtmp_' . $job['id'] . '_' . $hash;
 		$old     = $wpdb->base_prefix . 'apgold_' . $job['id'] . '_' . $hash;
 		$wpdb->query( "DROP TABLE IF EXISTS `{$staging}`" );
-		$ok = false !== $wpdb->query( "CREATE TABLE `{$staging}` LIKE `{$source}`" );
+		$ok = apg_multisite_crea_tabla_como( $staging, $source );
 		if ( $ok ) {
 			// The copy only replaces the target when it has every row it should have.
 			$expected = (int) $wpdb->get_var( "SELECT COUNT(*) FROM ( {$select} ) apg_cuenta" );
@@ -3538,7 +3536,7 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 			$copied = true;
 		} else {
 			$wpdb->query( "DROP TABLE IF EXISTS `{$part}`" );
-			$copied = false !== $wpdb->query( "CREATE TABLE `{$part}` LIKE `{$table}`" )
+			$copied = apg_multisite_crea_tabla_como( $part, $table )
 				&& false !== $wpdb->query( "INSERT INTO `{$part}` SELECT * FROM `{$table}`" )
 				&& false !== $wpdb->query( "RENAME TABLE `{$part}` TO `{$old}`" );
 		}
@@ -4557,7 +4555,7 @@ class APG_Multisite_Site_Cloner_Module extends APG_Multisite_Module {
 		$select   = $wpdb->prepare( "SELECT t.* FROM `{$table}` t INNER JOIN ( SELECT DISTINCT group_id FROM `{$table}` WHERE blog_id = %d ) g ON ( g.group_id = t.group_id )", (int) $job['target'] );
 		$expected = (int) $wpdb->get_var( "SELECT COUNT(*) FROM ( {$select} ) apg_cuenta" );
 		// Every statement is checked, and the copy only gets its name once it has every row.
-		$ok = false !== $wpdb->query( "CREATE TABLE `{$stage}` LIKE `{$table}`" );
+		$ok = apg_multisite_crea_tabla_como( $stage, $table );
 		if ( $ok ) {
 			$inserted = $wpdb->query( "INSERT INTO `{$stage}` {$select}" );
 			$ok       = false !== $inserted && (int) $inserted === $expected;

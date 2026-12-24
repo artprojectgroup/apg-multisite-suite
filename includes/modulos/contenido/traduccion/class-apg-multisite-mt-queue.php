@@ -276,7 +276,7 @@ final class APG_Multisite_MT_Queue {
 		global $wpdb;
 		$budget = $budget > 0 ? (int) $budget : self::BUDGET;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- A lock, not data.
-		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 0 )', self::lock_name() ) ) ) {
+		if ( ! apg_multisite_bloquea( self::lock_name(), 0 ) ) {
 			return 0;
 		}
 
@@ -296,7 +296,7 @@ final class APG_Multisite_MT_Queue {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Own table.
 		$next = $wpdb->get_var( "SELECT MIN(run_after) FROM {$table} WHERE status = 'pending'" );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- A lock, not data.
-		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', self::lock_name() ) );
+		apg_multisite_desbloquea( self::lock_name() );
 		if ( $next ) {
 			self::schedule( max( 0, strtotime( $next . ' UTC' ) - time() ) );
 		} else {
